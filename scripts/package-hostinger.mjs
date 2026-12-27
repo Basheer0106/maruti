@@ -10,7 +10,10 @@ const domain = process.argv[2] || 'maruthimotors.com'
 const out = 'hostinger-deploy'
 const keyFile = 'hostinger/admin-key.txt' // stays on this computer (git-ignored)
 
-execSync('npx vite build', { stdio: 'inherit', env: { ...process.env, VITE_API_URL: `https://${domain}`, VITE_SPLIT_DOMAINS: 'true' } })
+let key = existsSync(keyFile) ? readFileSync(keyFile, 'utf8').trim() : ''
+if (!key) { key = randomBytes(18).toString('base64url'); writeFileSync(keyFile, key) }
+// the admin panel sends the key by itself, so nobody has to type it
+execSync('npx vite build', { stdio: 'inherit', env: { ...process.env, VITE_API_URL: `https://${domain}`, VITE_SPLIT_DOMAINS: 'true', VITE_ADMIN_KEY: key } })
 rmSync(out, { recursive: true, force: true })
 const main = `${out}/${domain}`, admin = `${out}/admin.${domain}`
 cpSync('dist', main, { recursive: true })
@@ -18,12 +21,10 @@ cpSync('dist', admin, { recursive: true })
 
 // enquiry API goes only on the main domain; the admin panel talks to it from there
 cpSync('hostinger/api', `${main}/api`, { recursive: true })
-let key = existsSync(keyFile) ? readFileSync(keyFile, 'utf8').trim() : ''
-if (!key) { key = randomBytes(18).toString('base64url'); writeFileSync(keyFile, key) }
 writeFileSync(`${main}/api/config.php`, `<?php
 define('ADMIN_KEY', '${key}');
 define('ALLOW_ORIGINS', ['https://${domain}', 'https://www.${domain}', 'https://admin.${domain}']);
 `)
 copyFileSync('hostinger/htaccess-main.txt', `${main}/.htaccess`)
 copyFileSync('hostinger/htaccess-admin.txt', `${admin}/.htaccess`)
-console.log(`\nReady: ${main}  and  ${admin}\nAdmin key (paste it once in Admin > Website enquiries): ${key}`)
+console.log(`\nReady: ${main}  and  ${admin}`)

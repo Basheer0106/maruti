@@ -4,11 +4,9 @@ import { downloadCSV } from './ui.jsx'
 
 const STATUSES = ['New', 'Called', 'Closed']
 const BUILT_IN_KEY = typeof __ADMIN_KEY__ !== 'undefined' ? __ADMIN_KEY__ : ''
-const STORE = 'mm_admin_key'
 
 export default function Enquiries({ toast }) {
-  const [key, setKey] = useState(() => BUILT_IN_KEY || localStorage.getItem(STORE) || '')
-  const [input, setInput] = useState('')
+  const key = BUILT_IN_KEY
   const [rows, setRows] = useState(null)
   const [err, setErr] = useState('')
   const [filter, setFilter] = useState('All')
@@ -17,7 +15,7 @@ export default function Enquiries({ toast }) {
     const r = await fetch(`${API_URL}/api/enquiries${id ? '/' + id : ''}`, {
       method, headers: { 'content-type': 'application/json', 'x-admin-key': key }, body: body ? JSON.stringify(body) : undefined,
     })
-    if (r.status === 401) { if (!BUILT_IN_KEY) { localStorage.removeItem(STORE); setKey('') } throw new Error('Wrong admin key') }
+    if (r.status === 401) throw new Error('The server did not accept this panel. ADMIN_KEY on the server and the one used to build the site must be the same; redeploy after changing it.')
     if (!r.ok) throw new Error('Server error (' + r.status + ')')
     return r.json()
   }, [key])
@@ -36,13 +34,8 @@ export default function Enquiries({ toast }) {
     return (
       <div className="page">
         <div className="topbar"><div><h2>Website enquiries</h2><div className="hint">Messages sent from the contact form on your website.</div></div></div>
-        <div className="card" style={{ maxWidth: 460, padding: 20 }}>
-          <label className="f"><span>Admin key (set as ADMIN_KEY on the server)</span>
-            <input type="password" value={input} onChange={(e) => setInput(e.target.value)} placeholder="Paste the admin key" />
-          </label>
-          {err && <p className="hint" style={{ color: '#b3141c' }}>{err}</p>}
-          <p className="hint">Asked only once on this computer. It is remembered here until you press Forget key.</p>
-          <button className="btn primary" disabled={!input.trim()} onClick={() => { localStorage.setItem(STORE, input.trim()); setErr(''); setKey(input.trim()) }}>Open enquiries</button>
+        <div className="card" style={{ padding: 20 }}>
+          Enquiries are not set up yet. Add <b>ADMIN_KEY</b> in your hosting settings (same value for the server and for the build) and deploy again. See the README.
         </div>
       </div>
     )
@@ -61,7 +54,6 @@ export default function Enquiries({ toast }) {
         <select value={filter} onChange={(e) => setFilter(e.target.value)}>{['All', ...STATUSES].map((s) => <option key={s}>{s}</option>)}</select>
         <button className="btn" onClick={load}>Refresh</button>
         {rows && <button className="btn" onClick={() => downloadCSV('website-enquiries.csv', ['Received', 'Name', 'Phone', 'Vehicle', 'Service', 'Message', 'Status'], shown.map((r) => [r.createdAt, r.name, r.phone, r.vehicle, r.service, r.message, r.status]))}>Download CSV</button>}
-        {!BUILT_IN_KEY && <button className="btn" onClick={() => { localStorage.removeItem(STORE); setKey(''); setRows(null) }}>Forget key</button>}
       </div>
       {err && <div className="card" style={{ padding: 16, color: '#b3141c' }}>{err}</div>}
       {rows && (
