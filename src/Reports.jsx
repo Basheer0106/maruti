@@ -300,7 +300,7 @@ export default function Reports({ jobs, inv, expenses, shop, users = [] }) {
       {tab === 'stock' && (
         <div className="card tbl">
           <table>
-            <thead><tr><th>Item no</th><th>Item</th><th className="r">Opening</th><th className="r">Purchased</th><th className="r">Sold</th><th className="r">Closing</th><th>Now</th></tr></thead>
+            <thead><tr><th>Item no</th><th>Item</th><th className="r">Opening</th><th className="r">Purchased</th><th className="r">Sold</th><th className="r">Closing</th><th>Available</th></tr></thead>
             <tbody>
               {moves.map(({ i, opening, bought, soldQ, closing }) => (
                 <tr key={i.id}><td className="nw">{i.code}</td><td><b>{i.name}</b></td><td className="r">{opening}</td><td className="r">{bought}</td><td className="r">{soldQ}</td><td className="r"><b>{closing}</b></td>
