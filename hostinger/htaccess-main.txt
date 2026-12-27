@@ -1,0 +1,6 @@
+# Uploaded as ".htaccess" on maruthimotors.com
+RewriteEngine On
+RewriteCond %{HTTPS} off
+RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [L,R=301]
+RewriteRule ^api/enquiries/?$ api/enquiries.php [L,QSA]
+RewriteRule ^api/enquiries/([A-Za-z0-9-]+)$ api/enquiries.php?id=$1 [L,QSA]
