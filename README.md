@@ -20,9 +20,14 @@ Only if you own a domain: build with `VITE_SPLIT_DOMAINS=true`.
 - Note: localStorage is per host, so shop data entered on `billing.` stays on that browser.
 
 ## Website enquiries (contact form -> admin panel)
-The landing-page form posts to a small server (`server/index.js`, no extra packages, Node 18+).
-- Run it: `npm run server` (port 8787). `npm run dev` proxies `/api` to it.
-- On first start it makes an **admin key** in `server/data/admin.key`. The admin panel sends it automatically, so nobody types it. In production set `ADMIN_KEY` for the server and the same value as `VITE_ADMIN_KEY` when building the site.
-- Enquiries are stored in `server/data/enquiries.json` (back this file up).
-- In production, host the server with the site (same domain, `/api` forwarded to it) or set `VITE_API_URL` at build time. Set `ALLOW_ORIGIN` to your website address.
-- The key is built into the admin panel's code, so it only keeps out people who never open that panel. Do not reuse it anywhere else.
+**On your computer:** run `npm run server` (port 8787). `npm run dev` forwards `/api` to it and the admin panel uses the key automatically.
+
+**On Vercel (live site):** the `api/` folder holds serverless functions that store enquiries in Upstash Redis (free).
+1. Vercel project > **Storage** > create / connect **Upstash Redis** (Marketplace). This adds `KV_REST_API_URL` and `KV_REST_API_TOKEN` automatically.
+2. Project > **Settings > Environment Variables**: add `ADMIN_KEY` = a long random text of your own.
+3. **Redeploy.**
+4. In the admin panel open *Website enquiries*, paste the same key once. It is remembered on that computer (press *Forget key* to clear it).
+Do not put the key in a `VITE_` variable on a public site: that would publish it inside the website's code.
+
+Enquiries are stored as JSON (local: `server/data/enquiries.json`, back it up). Visitors can send 5 enquiries per 10 minutes.
+

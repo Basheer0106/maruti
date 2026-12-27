@@ -7,8 +7,9 @@ import fs from 'node:fs'
 let key = process.env.VITE_ADMIN_KEY || process.env.ADMIN_KEY || ''
 try { if (!key) key = fs.readFileSync('server/data/admin.key', 'utf8').trim() } catch {}
 
-export default defineConfig({
+export default defineConfig(({ command }) => ({
   plugins: [react()],
-  define: { __ADMIN_KEY__: JSON.stringify(key) },
+  // Only the local dev server gets the key automatically. In a public build the admin types it once.
+  define: { __ADMIN_KEY__: JSON.stringify(command === 'serve' ? key : (process.env.VITE_ADMIN_KEY || '')) },
   server: { port: 5188, strictPort: true, host: true, proxy: { '/api': 'http://localhost:8787' } },
-})
+}))
