@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { hashPw } from './auth.js'
-import { SHOW_LANDING, SITE_URL, IS_LOCAL } from './config.js'
+import { SHOW_LANDING, HOME_HREF } from './config.js'
 
 export default function Login({ users, onLogin }) {
   const [username, setUsername] = useState('')
@@ -25,7 +25,7 @@ export default function Login({ users, onLogin }) {
         {err && <div className="login-err">{err}</div>}
         <button className="btn primary big" type="submit" disabled={!username || !pw}>Log in</button>
         <p className="hint">Forgot your password? Ask a super admin to reset it.</p>
-        {SHOW_LANDING && <a className="link" href={IS_LOCAL ? '#/' : SITE_URL}>← Back to website</a>}
+        {SHOW_LANDING && <a className="link" href={HOME_HREF}>← Back to website</a>}
       </form>
     </div>
   )

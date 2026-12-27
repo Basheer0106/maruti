@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { IS_LOCAL, BILLING_URL, SHOP_PHONES, API_URL, waLink } from './config.js'
+import { LOGIN_HREF, SHOP_PHONES, API_URL, waLink } from './config.js'
 
 export function WhatsAppButton({ text = 'Hello Maruthi Motors, I need help with my car.' }) {
   return (
@@ -115,7 +115,7 @@ function EnquiryForm() {
 }
 
 export default function Landing() {
-  const loginHref = IS_LOCAL ? '#/login' : BILLING_URL
+  const loginHref = LOGIN_HREF
   return (
     <div className="landing">
       <header className="l-nav">

@@ -6,7 +6,7 @@ import {
 } from './utils.js'
 import { buildDemo, OLD_DEMO_PHONES } from './demo.js'
 import { PERMS, seedUsers, seedStaff } from './auth.js'
-import { SHOW_APP, SHOW_LANDING, SITE_URL, IS_LOCAL, waLink } from './config.js'
+import { SHOW_APP, SHOW_LANDING, HOME_HREF, waLink } from './config.js'
 import Landing from './Landing.jsx'
 import { F } from './ui.jsx'
 import Login from './Login.jsx'
@@ -1294,7 +1294,7 @@ export default function App() {
             <div className="su-actions">
               <button onClick={() => setPwOpen(true)}>Change password</button>
               <button onClick={logout}>Log out</button>
-              {SHOW_LANDING && <a href={IS_LOCAL ? '#/' : SITE_URL}>View website</a>}
+              {SHOW_LANDING && <a href={HOME_HREF}>View website</a>}
             </div>
           </div>
         </aside>

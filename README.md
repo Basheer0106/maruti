@@ -8,7 +8,12 @@ Two super admins are created on first run: `admin1` and `admin2`, password `Maru
 
 > Login and permissions are enforced in the browser only (data lives in localStorage). It keeps casual users out of pages but is not server-grade security.
 
-## Subdomain billing
+## Hosting (Vercel etc.)
+By default the landing page (`#/`) and the admin login (`#/login`) live on the SAME address, so a plain `*.vercel.app` link works: open `https://your-site.vercel.app/#/login`.
+
+## Subdomain billing (optional)
+Only if you own a domain: build with `VITE_SPLIT_DOMAINS=true`.
+
 - `www.yourdomain.com` shows the single-page landing site.
 - `billing.yourdomain.com` shows the login + admin panel (any host starting with `billing.`).
 - Deploy the same `dist/` to both hosts and add the DNS records. Set `VITE_BILLING_URL` and `VITE_SITE_URL` at build time so the links point across.
