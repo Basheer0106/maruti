@@ -1,18 +1,18 @@
 import { useState } from 'react'
-import { hashPw } from './auth.js'
+import { api } from './api.js'
 import { SHOW_LANDING, HOME_HREF } from './config.js'
 
-export default function Login({ users, onLogin }) {
+export default function Login({ onLogin }) {
   const [username, setUsername] = useState('')
-  const [pw, setPw] = useState('')
+  const [password, setPassword] = useState('')
   const [err, setErr] = useState('')
-  const submit = (e) => {
+  const [busy, setBusy] = useState(false)
+
+  const submit = async (e) => {
     e.preventDefault()
-    const u = users.find((x) => x.username.toLowerCase() === username.trim().toLowerCase())
-    if (!u || u.pw !== hashPw(pw)) return setErr('Wrong username or password.')
-    if (!u.active) return setErr('This account is disabled. Ask a super admin.')
-    setErr('')
-    onLogin(u)
+    if (busy) return
+    setBusy(true); setErr('')
+    try { onLogin(await api.login(username.trim(), password)) } catch (ex) { setErr(ex.message); setBusy(false) }
   }
   return (
     <div className="login-wrap">
@@ -20,10 +20,10 @@ export default function Login({ users, onLogin }) {
         <img src="/logo.png" alt="" />
         <h2>Maruthi Motors</h2>
         <p className="hint">Billing &amp; workshop manager – staff login</p>
-        <label className="f"><span>Username</span><input autoFocus value={username} onChange={(e) => setUsername(e.target.value)} autoComplete="username" /></label>
-        <label className="f"><span>Password</span><input type="password" value={pw} onChange={(e) => setPw(e.target.value)} autoComplete="current-password" /></label>
         {err && <div className="login-err">{err}</div>}
-        <button className="btn primary big" type="submit" disabled={!username || !pw}>Log in</button>
+        <label className="f"><span>Username</span><input value={username} onChange={(e) => setUsername(e.target.value)} autoComplete="username" autoFocus /></label>
+        <label className="f"><span>Password</span><input type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" /></label>
+        <button className="btn primary big" type="submit" disabled={!username.trim() || !password || busy}>{busy ? 'Logging in…' : 'Log in'}</button>
         <p className="hint">Forgot your password? Ask a super admin to reset it.</p>
         {SHOW_LANDING && <a className="link" href={HOME_HREF}>← Back to website</a>}
       </form>

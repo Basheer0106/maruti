@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { F, Modal, downloadCSV } from './ui.jsx'
-import { PERMS, hashPw, newStaff } from './auth.js'
+import { PERMS, newStaff } from './auth.js'
+import { api } from './api.js'
 import { waLink } from './config.js'
 
 const genPw = () => {
@@ -72,18 +73,20 @@ function UserModal({ user, isNew, users, onSave, onClose }) {
       <div className="modal-actions">
         <div className="spacer" />
         <button className="btn" onClick={onClose}>Cancel</button>
-        <button className="btn primary" disabled={!ok} onClick={() => onSave({ ...u, name: u.name.trim(), username: u.username.trim(), pw: pw ? hashPw(pw) : u.pw }, pw)}>Save user</button>
+        <button className="btn primary" disabled={!ok} onClick={() => onSave({ ...u, name: u.name.trim(), username: u.username.trim() }, pw)}>Save user</button>
       </div>
     </Modal>
   )
 }
 
-export function ChangePassword({ user, onSave, onClose }) {
+export function ChangePassword({ onSave, onClose }) {
   const [cur, setCur] = useState('')
   const [a, setA] = useState('')
   const [b, setB] = useState('')
-  const wrong = cur && hashPw(cur) !== user.pw
-  const ok = cur && !wrong && a.length >= 6 && a === b
+  const [err, setErr] = useState('')
+  const [busy, setBusy] = useState(false)
+  const ok = cur && a.length >= 6 && a === b && !busy
+  const go = async () => { setBusy(true); setErr(''); try { await onSave(cur, a) } catch (e) { setErr(e.message); setBusy(false) } }
   return (
     <Modal title="Change my password" onClose={onClose}>
       <div className="fgrid">
@@ -92,28 +95,34 @@ export function ChangePassword({ user, onSave, onClose }) {
         <F label="Repeat new password" type="password" span={3} value={b} onChange={setB} />
       </div>
       <div className="modal-actions">
-        <span className="hint">{wrong ? 'Current password is wrong.' : a && b && a !== b ? 'Passwords do not match.' : ''}</span>
+        <span className="hint" style={{ color: '#b3141c' }}>{err || (a && b && a !== b ? 'Passwords do not match.' : '')}</span>
         <div className="spacer" />
         <button className="btn" onClick={onClose}>Cancel</button>
-        <button className="btn primary" disabled={!ok} onClick={() => onSave(hashPw(a))}>Change password</button>
+        <button className="btn primary" disabled={!ok} onClick={go}>Change password</button>
       </div>
     </Modal>
   )
 }
 
-export default function Users({ users, setUsers, me, toast }) {
+export default function Users({ users, refresh, me, toast }) {
   const [edit, setEdit] = useState(null)
   const [cred, setCred] = useState(null)
-  const resetPw = (u) => {
+  const resetPw = async (u) => {
     if (!window.confirm(`Make a new password for ${u.name}? The old one stops working.`)) return
     const pw = genPw()
-    setUsers((all) => all.map((x) => (x.id === u.id ? { ...x, pw: hashPw(pw) } : x)))
-    setCred({ name: u.name, username: u.username, pw })
+    try { await api.saveUser({ ...u, password: pw }); await refresh(); setCred({ name: u.name, username: u.username, pw }) } catch (e) { toast(e.message) }
   }
-  const save = (u, plain) => {
-    setUsers((all) => (all.some((x) => x.id === u.id) ? all.map((x) => (x.id === u.id ? u : x)) : [...all, u]))
-    setEdit(null); toast('User saved')
-    if (plain && (edit?.isNew || plain.length)) setCred({ name: u.name, username: u.username, pw: plain })
+  const save = async (u, plain) => {
+    try {
+      await api.saveUser({ ...u, password: plain || undefined })
+      await refresh()
+      setEdit(null); toast('User saved')
+      if (plain) setCred({ name: u.name, username: u.username, pw: plain })
+    } catch (e) { toast(e.message) }
+  }
+  const remove = async (u) => {
+    if (!window.confirm(`Delete user ${u.name}?`)) return
+    try { await api.deleteUser(u.id); await refresh(); toast('User deleted') } catch (e) { toast(e.message) }
   }
   const count = (u) => (u.role === 'super' ? 'Full access' : Object.values(u.perms).filter(Boolean).length + ' of ' + PERMS.length + ' areas')
   return (
@@ -139,7 +148,7 @@ export default function Users({ users, setUsers, me, toast }) {
                 <td className="acts">
                   <button className="btn small" onClick={() => setEdit({ user: u, isNew: false })}>Edit / access</button>
                   <button className="btn small" onClick={() => resetPw(u)}>Reset password</button>
-                  {u.role !== 'super' && <button className="btn small danger" onClick={() => window.confirm(`Delete user ${u.name}?`) && (setUsers((all) => all.filter((x) => x.id !== u.id)), toast('User deleted'))}>Delete</button>}
+                  {u.role !== 'super' && <button className="btn small danger" onClick={() => remove(u)}>Delete</button>}
                 </td>
               </tr>
             ))}

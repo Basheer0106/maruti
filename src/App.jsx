@@ -2,10 +2,11 @@ import { useEffect, useMemo, useState } from 'react'
 import { DOCS } from './docs/Docs.jsx'
 import {
   ACCESSORIES, DEFAULT_SETTINGS, DEFAULT_TERMS, JOB_TYPES, PAY_MODES, SERVICE_TYPES, STATUSES,
-  billNet, calcBill, calcEstimate, dueOf, fmtDate, money, newJob, normalizeJob, num, paidOf, payStatus, stockMap, todayStr, uid, useLocalStorage,
+  billNet, calcBill, calcEstimate, dueOf, fmtDate, money, newJob, normalizeJob, num, paidOf, payStatus, stockMap, todayStr, uid,
 } from './utils.js'
-import { buildDemo, OLD_DEMO_PHONES } from './demo.js'
-import { PERMS, seedUsers, seedStaff } from './auth.js'
+import { buildDemo } from './demo.js'
+import { api, setUnauthorizedHandler } from './api.js'
+import { setErrorHandler, useCollection, useInventory, useSettings, useUsers } from './useServerStore.js'
 import { SHOW_APP, SHOW_LANDING, HOME_HREF, waLink } from './config.js'
 import Landing from './Landing.jsx'
 import { F, downloadCSV, downloadXlsx } from './ui.jsx'
@@ -569,26 +570,23 @@ function Customers({ jobs, onOpen, onNew, onNewVisit, onDelete, onStatus, onPay 
 function Settings({ shop, setShop, jobs, setJobs, inv, setInv, expenses, setExpenses, toast, onLoadDemo }) {
   const set = (k) => (v) => setShop({ ...shop, [k]: v })
   const setC = (k) => (v) => setShop({ ...shop, counters: { ...shop.counters, [k]: Number(v) || 0 } })
-  const exportData = () => {
-    const blob = new Blob([JSON.stringify({ shop, jobs, inventory: inv, expenses }, null, 2)], { type: 'application/json' })
-    const a = document.createElement('a')
-    a.href = URL.createObjectURL(blob)
-    a.download = `maruthi-motors-backup-${new Date().toISOString().slice(0, 10)}.json`
-    a.click()
+  const exportData = async () => {
+    try {
+      const data = await api.backup()
+      const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' })
+      const a = document.createElement('a')
+      a.href = URL.createObjectURL(blob)
+      a.download = `maruthi-motors-backup-${new Date().toISOString().slice(0, 10)}.json`
+      a.click()
+    } catch (e) { toast(e.message) }
   }
   const importData = (file) => {
     const r = new FileReader()
-    r.onload = () => {
-      try {
-        const d = JSON.parse(r.result)
-        if (!Array.isArray(d.jobs)) throw new Error()
-        if (window.confirm(`Replace current data with ${d.jobs.length} records from backup?`)) {
-          setJobs(d.jobs.map((j) => normalizeJob(j, shop)))
-          if (d.shop) setShop({ ...DEFAULT_SETTINGS, ...d.shop })
-          if (d.inventory && Array.isArray(d.inventory.items)) setInv({ items: d.inventory.items, purchases: d.inventory.purchases || [] })
-          if (Array.isArray(d.expenses)) setExpenses(d.expenses)
-        }
-      } catch { alert('Not a valid backup file.') }
+    r.onload = async () => {
+      let d
+      try { d = JSON.parse(r.result); if (!Array.isArray(d.jobs)) throw new Error() } catch { alert('Not a valid backup file.'); return }
+      if (!window.confirm(`Replace ALL current data with ${d.jobs.length} jobs from this backup?`)) return
+      try { await api.restore(d); window.location.reload() } catch (e) { toast(e.message) }
     }
     r.readAsText(file)
   }
@@ -625,7 +623,7 @@ function Settings({ shop, setShop, jobs, setJobs, inv, setInv, expenses, setExpe
         <div className="span3 row-gap">
           <button className="btn" onClick={exportData}>Download backup (.json)</button>
           <label className="btn">Restore backup<input type="file" accept=".json" hidden onChange={(e) => e.target.files[0] && importData(e.target.files[0])} /></label>
-          <span className="hint">Data is saved in this browser. Download a backup regularly.</span>
+          <span className="hint">Data is saved in the server database. Download a backup now and then.</span>
         </div>
       </Section>
     </div>
@@ -1134,16 +1132,15 @@ const canOpen = (u, page) => {
   if (k === '__super') return u.role === 'super'
   return u.role === 'super' || !!u.perms?.[k]
 }
-const SEED_USERS = seedUsers()
+const firstPage = (u) => ['dashboard', 'customers', 'jobs', 'slips', 'estimates', 'job-cards', 'pre-invoices', 'invoices', 'inventory', 'expenses', 'reports', 'settings'].find((p) => canOpen(u, p)) || 'dashboard'
 
-export default function App() {
-  const [shop, setShop] = useLocalStorage('mm_shop', DEFAULT_SETTINGS)
-  const [jobs, setJobs] = useLocalStorage('mm_jobs', [])
-  const [inv, setInv] = useLocalStorage('mm_inv', { items: [], purchases: [] })
-  const [expenses, setExpenses] = useLocalStorage('mm_exp', [])
-  const [users, setUsers] = useLocalStorage('mm_users', SEED_USERS)
-  const [sessionId, setSessionId] = useState(() => sessionStorage.getItem('mm_session'))
-  const [route, setRoute] = useState(parseHash)
+/* ---------- the admin panel (shown after login) ---------- */
+function Panel({ me, route, onLogout }) {
+  const [shop, setShop, shopLoaded] = useSettings(DEFAULT_SETTINGS)
+  const [jobs, setJobs, jobsLoaded] = useCollection('jobs')
+  const [inv, setInv, invLoaded] = useInventory()
+  const [expenses, setExpenses, expLoaded] = useCollection('expenses')
+  const [users, refreshUsers] = useUsers()
   const [printReq, setPrintReq] = useState(null)
   const [toasts, setToasts] = useState([])
   const [menu, setMenu] = useState(false)
@@ -1159,53 +1156,8 @@ export default function App() {
   }
   const go = (page, id) => { window.location.hash = '/' + page + (id ? '/' + id : ''); setMenu(false) }
   const shopFull = { ...DEFAULT_SETTINGS, ...shop, counters: { ...DEFAULT_SETTINGS.counters, ...shop.counters } }
-  const me = users.find((u) => u.id === sessionId && u.active) || null
 
-  useEffect(() => {
-    const f = () => { setRoute(parseHash()); window.scrollTo(0, 0) }
-    window.addEventListener('hashchange', f)
-    return () => window.removeEventListener('hashchange', f)
-  }, [])
-
-  // first-run setup / upgrades (demo data, new shop details, inventory links, payments)
-  useEffect(() => {
-    const blank = (j) => !(j.customer?.name || '').trim() && !(j.customer?.phone || '').trim() && !(j.vehicle?.no || '').trim()
-    let base = jobs.filter((j) => !blank(j))
-    let nextShop = shop
-    let nextInv = inv
-    let nextExp = expenses
-    // Demo set (v5): 4 customers + 5 items + 6 expenses, and 5 staff under each super admin.
-    if (!localStorage.getItem('mm_seed5')) {
-      localStorage.setItem('mm_seed5', '1')
-      const d = buildDemo(nextShop)
-      base = [...d.jobs, ...base.filter((j) => !OLD_DEMO_PHONES.includes(j.customer?.phone))]
-      const oldItem = new Set(['5w30-synthetic-oil-per-ltr', 'air-filter-bs6', 'cabin-filter', 'brake-oil-dot-3-500ml', 'coolant-1-ltr', 'spark-plug-set-4', 'ignition-coil', 'clutch-plate-assy', 'clutch-kit', 'front-shock-absorber', 'stabilizer-link', 'front-bumper', 'headlamp-rh'])
-      nextInv = {
-        items: [...d.items, ...inv.items.filter((i) => !oldItem.has(i.id) && !d.items.some((x) => x.id === i.id))],
-        purchases: [...d.purchases, ...inv.purchases.filter((x) => !String(x.id).startsWith('dp-'))],
-      }
-      nextExp = [...d.expenses, ...expenses.filter((x) => !String(x.id).startsWith('de-'))]
-      nextShop = { ...nextShop, counters: d.counters }
-      setUsers((all) => [...all, ...seedStaff().filter((st) => !all.some((u) => u.username === st.username))])
-    }
-    // every item gets an item no (ITM-001, ITM-002 …)
-    if (nextInv.items.some((i) => !i.code)) {
-      let n = nextInv.items.reduce((m, i) => Math.max(m, parseInt(String(i.code || '').replace(/\D/g, ''), 10) || 0), 0)
-      nextInv = { ...nextInv, items: nextInv.items.map((i) => (i.code ? i : { ...i, code: 'ITM-' + String(++n).padStart(3, '0') })) }
-    }
-    if (nextInv !== inv) setInv(nextInv)
-    if (nextExp !== expenses) setExpenses(nextExp)
-    if (!nextShop.v || nextShop.v < 2) {
-      nextShop = { ...nextShop, v: 2, tagline: DEFAULT_SETTINGS.tagline, address: DEFAULT_SETTINGS.address, phone: DEFAULT_SETTINGS.phone, email: DEFAULT_SETTINGS.email, terms: DEFAULT_TERMS }
-    }
-    // older demo data had repeated expense ids: make them unique
-    const seen = new Set()
-    const fixed = nextExp.map((e) => { if (!seen.has(e.id)) { seen.add(e.id); return e } const id = uid(); seen.add(id); return { ...e, id } })
-    if (fixed.some((e, i) => e.id !== nextExp[i].id)) setExpenses(fixed)
-    if (nextShop !== shop) setShop(nextShop)
-    setJobs(base)
-    // eslint-disable-next-line
-  }, [])
+  useEffect(() => { setErrorHandler((e) => toast(e.message)) }, []) // eslint-disable-line
 
   const normJobs = useMemo(() => jobs.map((j) => normalizeJob(j, shopFull)), [jobs]) // eslint-disable-line
   const stock = useMemo(() => stockMap(inv, normJobs), [inv, normJobs])
@@ -1214,15 +1166,13 @@ export default function App() {
   const setJob = (fn) => setJobs((all) => all.map((j) => (j.id === route.id ? fn(normalizeJob(j, shopFull)) : j)))
 
   const allowed = (page) => canOpen(me, page)
-  const firstPage = (u) => ['dashboard', 'customers', 'jobs', 'slips', 'estimates', 'job-cards', 'pre-invoices', 'invoices', 'inventory', 'expenses', 'reports', 'settings'].find((p) => canOpen(u, p)) || 'dashboard'
-  const login = (u) => { sessionStorage.setItem('mm_session', u.id); setSessionId(u.id); go(firstPage(u)) }
-  const logout = () => { sessionStorage.removeItem('mm_session'); setSessionId(null); window.location.hash = '/login' }
-  useEffect(() => { if (me && route.page === 'login') go(firstPage(me)) }, [me, route.page]) // eslint-disable-line
+  const logout = onLogout
 
-  const create = (base, kind = 'slip') => {
-    const j = { ...newJob(shopFull, base), soldBy: me?.name || '', soldById: me?.id || '' }
-    setShop({ ...shopFull, counters: { es: shopFull.counters.es + 1, jc: shopFull.counters.jc + 1, inv: shopFull.counters.inv + 1 } })
-    setJobs([j, ...jobs])
+  const create = async (base, kind = 'slip') => {
+    let numbers = shopFull.counters
+    try { numbers = await api.takeCounters() } catch (e) { toast(e.message); return }
+    const j = { ...newJob({ ...shopFull, counters: numbers }, base), soldBy: me?.name || '', soldById: me?.id || '' }
+    setJobs((all) => [j, ...all])
     go(DOC_META[kind].route, j.id)
     toast('New job created' + (base?.customer?.name ? ' for ' + base.customer.name : ''))
   }
@@ -1306,9 +1256,7 @@ export default function App() {
   const printJob = printReq && normJobs.find((j) => j.id === printReq.id)
   const printDocs = printJob ? (printReq.mode === 'all' ? DOCS : DOCS.filter((d) => d.key === printReq.mode)) : []
 
-  // ---------- public website / login ----------
-  if (!SHOW_APP || (route.page === 'home' && SHOW_LANDING)) return <Landing />
-  if (!me) return <Login users={users} onLogin={login} />
+  if (!(shopLoaded && jobsLoaded && invLoaded && expLoaded)) return <div className="boot">Loading…</div>
 
   const known = Object.keys(PAGE_PERM).includes(route.page) || docKey
   const title = docKey ? DOC_META[docKey].plural : PAGE_TITLE[route.page] || ''
@@ -1393,7 +1341,7 @@ export default function App() {
           {pageOk && route.page === 'expenses' && <Expenses expenses={expenses} setExpenses={setExpenses} toast={toast} user={me} />}
           {pageOk && route.page === 'enquiries' && <Enquiries toast={toast} />}
           {pageOk && route.page === 'reports' && <Reports jobs={normJobs} inv={inv} expenses={expenses} shop={shopFull} users={users} />}
-          {pageOk && route.page === 'users' && <UsersPage users={users} setUsers={setUsers} me={me} toast={toast} />}
+          {pageOk && route.page === 'users' && <UsersPage users={users} refresh={refreshUsers} me={me} toast={toast} />}
           {pageOk && route.page === 'settings' && <Settings shop={shopFull} setShop={setShop} jobs={jobs} setJobs={setJobs} inv={inv} setInv={setInv} expenses={expenses} setExpenses={setExpenses} toast={toast} onLoadDemo={loadDemo} />}
           {!known && <div className="page"><div className="card empty-card">Page not found. <a href="#/dashboard">Go to Dashboard</a></div></div>}
         </div>
@@ -1413,7 +1361,7 @@ export default function App() {
           onNewCustomer={() => setAddNew(pick.kind)} />
       )}
       {addNew && <AddCustomer onCancel={() => { setAddNew(null); setPick(null) }} onSave={(c, v) => { const k = addNew; setAddNew(null); setPick(null); create({ customer: c, vehicle: v }, k) }} />}
-      {pwOpen && <ChangePassword user={me} onClose={() => setPwOpen(false)} onSave={(h) => { setUsers((all) => all.map((u) => (u.id === me.id ? { ...u, pw: h } : u))); setPwOpen(false); toast('Password changed') }} />}
+      {pwOpen && <ChangePassword user={me} onClose={() => setPwOpen(false)} onSave={async (cur, next) => { await api.changePassword(cur, next); setPwOpen(false); toast('Password changed') }} />}
 
       <div className="toasts">
         {toasts.map((t) => (
@@ -1428,4 +1376,26 @@ export default function App() {
       </div>
     </>
   )
+}
+
+/* ---------- app shell: website, login, then the panel ---------- */
+export default function App() {
+  const [route, setRoute] = useState(parseHash)
+  const [me, setMe] = useState(undefined) // undefined = still checking
+  useEffect(() => {
+    const f = () => { setRoute(parseHash()); window.scrollTo(0, 0) }
+    window.addEventListener('hashchange', f)
+    return () => window.removeEventListener('hashchange', f)
+  }, [])
+  useEffect(() => {
+    setUnauthorizedHandler(() => setMe((cur) => (cur ? null : cur)))
+    api.me().then(setMe).catch(() => setMe(null))
+  }, [])
+  useEffect(() => { if (me && route.page === 'login') window.location.hash = '/' + firstPage(me) }, [me, route.page])
+
+  if (!SHOW_APP || (route.page === 'home' && SHOW_LANDING)) return <Landing />
+  if (me === undefined) return <div className="boot">Loading…</div>
+  if (!me) return <Login onLogin={(u) => { setMe(u); window.location.hash = '/' + firstPage(u) }} />
+  const logout = async () => { try { await api.logout() } catch { /* already logged out */ } setMe(null); window.location.hash = '/login' }
+  return <Panel key={me.id} me={me} route={route} onLogout={logout} />
 }

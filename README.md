@@ -1,55 +1,54 @@
 # Maruthi Motors – workshop manager
 
-React + Vite. Run `npm install` then `npx vite` (port 5188). Build with `npm run build`.
+React website + Node backend + SQLite database.
 
-## Login (demo)
-Two super admins are created on first run: `admin1` and `admin2`, password `Maruthi@123`.
-**Change both passwords after first login** (sidebar > Change password). Super admins can create staff and tick which pages each may open.
+- **Website / admin panel:** React (Vite), built into `dist/`.
+- **Backend:** one Node program (`server/index.js`, no extra packages) that serves the website and the API under `/api`.
+- **Database:** SQLite file `server/data/maruthi.db` (Node's built-in `node:sqlite`, needs **Node 22.5 or newer**).
 
-> Login and permissions are enforced in the browser only (data lives in localStorage). It keeps casual users out of pages but is not server-grade security.
+## Run it on your computer
 
-## Hosting (Vercel etc.)
-By default the landing page (`#/`) and the admin login (`#/login`) live on the SAME address, so a plain `*.vercel.app` link works: open `https://your-site.vercel.app/#/login`.
+```
+npm install
+npm run build        # builds the website into dist/
+npm start            # http://localhost:8787  (website + API)
+npm run seed:demo    # optional: 4 demo customers, 5 items, expenses and 10 staff
+```
 
-## Subdomain billing (optional)
-Only if you own a domain: build with `VITE_SPLIT_DOMAINS=true`.
+For development with auto-reload run two terminals: `npm run server` and `npm run dev` (website on http://localhost:5188, which forwards `/api` to the backend).
 
-- `www.yourdomain.com` shows the single-page landing site.
-- `billing.yourdomain.com` shows the login + admin panel (any host starting with `billing.`).
-- Deploy the same `dist/` to both hosts and add the DNS records. Set `VITE_BILLING_URL` and `VITE_SITE_URL` at build time so the links point across.
-- Note: localStorage is per host, so shop data entered on `billing.` stays on that browser.
+## First login
+The first start creates two super admins: **admin1** and **admin2**, password **Maruthi@123** (or the value of `ADMIN_PASSWORD` if you set it before the first start). **Change both passwords right away** (sidebar > Change password). The demo staff (`staff1a`…`staff2e`) use password `Staff@123` (`STAFF_PASSWORD` to change); delete them or reset their passwords before real use.
 
-## Website enquiries (contact form -> admin panel)
-**On your computer:** run `npm run server` (port 8787). `npm run dev` forwards `/api` to it and the admin panel uses the key automatically.
+## Settings (environment variables, all optional)
+| Name | Meaning |
+|---|---|
+| `PORT` | port to listen on (default 8787) |
+| `DB_PATH` | where the SQLite file is kept (default `server/data/maruthi.db`) |
+| `ADMIN_PASSWORD` | password for the two super admins created on the very first start |
+| `COOKIE_SECURE` | `true` to mark the login cookie Secure (automatic behind an HTTPS proxy that sends `X-Forwarded-Proto: https`) |
 
-**On Vercel (live site):** the `api/` folder holds serverless functions that store enquiries in Upstash Redis (free).
-1. Vercel project > **Storage** > create / connect **Upstash Redis** (Marketplace). This adds `KV_REST_API_URL` and `KV_REST_API_TOKEN` automatically.
-2. Project > **Settings > Environment Variables**: add `ADMIN_KEY` = a long random text of your own.
-3. **Redeploy.**
-4. In the admin panel open *Website enquiries*, paste the same key once. It is remembered on that computer (press *Forget key* to clear it).
-Do not put the key in a `VITE_` variable on a public site: that would publish it inside the website's code.
+## What the backend does
+- Login with username + password (scrypt hashed), login cookie is `HttpOnly`, 30 days. Disabled users and password resets log the user out at once. Login attempts are limited.
+- Every list (jobs, inventory, purchases, expenses, enquiries, users, settings) is stored in SQLite. The browser keeps a copy only while the page is open and sends changes to the server; other people's changes show up within about 15 seconds.
+- Access areas ticked for a user are enforced **on the server** (reading and changing). Only super admins can manage users, download or restore backups.
+- Invoice / job card / estimate numbers are handed out by the server, so two staff never get the same number.
+- Website contact form: `POST /api/enquiries` (public, limited to a few per visitor); the admin panel reads them under Website enquiries.
 
-Enquiries are stored as JSON (local: `server/data/enquiries.json`, back it up). Visitors can send 5 enquiries per 10 minutes.
+## Putting it on the internet
+Run `npm start` on a server (VPS, Node hosting, Raspberry Pi…) and keep it alive with a process manager (for example `pm2 start npm --name maruthi -- start`). Put an HTTPS reverse proxy (nginx, Caddy…) in front and point **both** names to it:
+- `maruthimotors.com` shows only the landing page.
+- `admin.maruthimotors.com` shows only the login + admin panel.
 
+(The same Node program answers both names; the website decides what to show from the address. On localhost or a free hosting address both live on one address, login at `#/login`.)
+Example Caddy: `maruthimotors.com, www.maruthimotors.com, admin.maruthimotors.com { reverse_proxy localhost:8787 }`.
 
+Plain shared hosting that cannot run Node (and Vercel/Netlify, which have no permanent disk for SQLite) will not work for this version.
 
-## Your own domain (maruthimotors.com + admin.maruthimotors.com)
-No settings needed in the code: on a custom domain the main address shows only the landing page and `admin.` (or `billing.`) shows only the login + admin panel.
-1. Vercel > your project > Settings > Domains: add `maruthimotors.com`, `www.maruthimotors.com` and `admin.maruthimotors.com`.
-2. At your domain registrar add the DNS records Vercel shows (normally `A  @  76.76.21.21` and `CNAME  www` and `CNAME  admin` -> `cname.vercel-dns.com`).
-3. Wait for Vercel to show "Valid Configuration" (a few minutes up to a few hours).
-Note: admin data (customers, bills, users) is stored in the browser of the address it was entered on, so data entered on `*.vercel.app` will not appear on `admin.maruthimotors.com`. Use Settings > Download backup and Restore backup to move it.
+## Backups
+- Copy `server/data/maruthi.db` (stop the server first, or copy the `-wal` file too), or
+- Settings > **Download backup (.json)** / **Restore backup** (super admins).
 
-
-## Hosting on Hostinger (instead of Vercel)
-`npm run package:hostinger` builds the site and makes two ready-to-upload folders in `hostinger-deploy/`:
-- `maruthimotors.com/` -> upload into that domain's `public_html` (site + `api/` enquiry backend + `.htaccess`)
-- `admin.maruthimotors.com/` -> upload into the admin subdomain's folder (site + `.htaccess`)
-
-The enquiry backend is plain PHP (`hostinger/api/enquiries.php`), no database. Run it with `ADMIN_KEY=somevalue` first if you want to lock the enquiry list (optional).
-
-
-## Enquiries and the (optional) admin key
-The Website enquiries page opens straight to the list, with no key. Anyone who knows the address `/api/enquiries` can then read and delete enquiries (names and phone numbers), so this is only a light protection.
-To lock it, set the same value as `ADMIN_KEY` on the server and as `VITE_ADMIN_KEY` where the site is built, then deploy again; the admin panel then sends the key by itself (still nothing to type).
-On Vercel the enquiries are saved in an Upstash Redis database: add it in the project's Storage tab.
+## Downloads
+- Invoices: PDF. Inventory Slip, Estimate, Job Card, Pre-Invoice: Excel built from `public/templates/maruthi-template.xlsx`.
+- Every list has Download CSV / Excel; Reports can be printed or downloaded.

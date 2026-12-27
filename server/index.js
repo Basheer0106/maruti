@@ -1,75 +1,297 @@
-// Tiny enquiry server – no dependencies. Run: node server/index.js
-//   PUBLIC:  POST /api/enquiries            (website contact form)
-//   ADMIN:   GET/PATCH/DELETE /api/enquiries (header  x-admin-key: <ADMIN_KEY>)
-// Env: PORT (8787), ADMIN_KEY (generated on first run if missing), ALLOW_ORIGIN (default *), DATA_DIR (./server/data)
+// Maruthi Motors backend: one Node process that
+//   - serves the built website (../dist)
+//   - exposes the JSON API under /api (login, users, jobs, inventory, expenses, settings, enquiries, backup)
+// Data lives in SQLite (server/data/maruthi.db). Needs Node 22.5+ (built-in node:sqlite), no other packages.
 import http from 'node:http'
 import fs from 'node:fs'
 import path from 'node:path'
 import crypto from 'node:crypto'
 import { fileURLToPath } from 'node:url'
+import { COLLECTIONS, DB_PATH, db, getDoc, getSetting, listAll, remove, setSetting, transaction, upsert } from './db.js'
+import { can, checkPassword, createSession, destroySession, destroyUserSessions, hashPassword, publicUser, userFromToken, PERMS } from './auth.js'
 
-const dir = process.env.DATA_DIR || path.join(path.dirname(fileURLToPath(import.meta.url)), 'data')
-fs.mkdirSync(dir, { recursive: true })
-const dbFile = path.join(dir, 'enquiries.json')
+const here = path.dirname(fileURLToPath(import.meta.url))
+const DIST = path.resolve(here, '../dist')
 const PORT = Number(process.env.PORT || 8787)
-const ORIGIN = process.env.ALLOW_ORIGIN || '*'
+const COOKIE = 'mm_sid'
 
-// Optional: set ADMIN_KEY to require a key for reading/changing enquiries. Without it the admin panel just works.
-const ADMIN_KEY = process.env.ADMIN_KEY || ''
-
-const load = () => { try { return JSON.parse(fs.readFileSync(dbFile, 'utf8')) } catch { return [] } }
-const save = (rows) => fs.writeFileSync(dbFile, JSON.stringify(rows, null, 1))
-const clean = (v, n) => String(v ?? '').replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, n)
-const isAdmin = (req) => {
-  if (!ADMIN_KEY) return true
-  const got = Buffer.from(String(req.headers['x-admin-key'] || ''))
-  const want = Buffer.from(ADMIN_KEY)
-  return got.length === want.length && crypto.timingSafeEqual(got, want)
-}
-const hits = new Map() // simple per-IP limit: 5 enquiries / 10 min
-const limited = (ip) => {
-  const now = Date.now()
-  const list = (hits.get(ip) || []).filter((t) => now - t < 600000)
-  list.push(now); hits.set(ip, list)
-  return list.length > 5
+// ---------- first start: the two super admins ----------
+const DEFAULT_PW = process.env.ADMIN_PASSWORD || 'Maruthi@123'
+if (db.prepare('SELECT COUNT(*) AS n FROM users').get().n === 0) {
+  const all = Object.fromEntries(PERMS.map((k) => [k, true]))
+  const ins = db.prepare('INSERT INTO users (id, username, name, role, boss, active, perms, pw, created_at) VALUES (?, ?, ?, ?, ?, 1, ?, ?, ?)')
+  const now = new Date().toISOString()
+  ins.run('super1', 'admin1', 'Super Admin 1', 'super', '', JSON.stringify(all), hashPassword(DEFAULT_PW), now)
+  ins.run('super2', 'admin2', 'Super Admin 2', 'super', '', JSON.stringify(all), hashPassword(DEFAULT_PW), now)
+  console.log('Created super admins admin1 and admin2.' + (process.env.ADMIN_PASSWORD ? '' : ` Default password is "${DEFAULT_PW}" – change it after the first login.`))
 }
 
-const send = (res, code, body) => {
-  res.writeHead(code, { 'content-type': 'application/json', 'access-control-allow-origin': ORIGIN, 'access-control-allow-headers': 'content-type,x-admin-key', 'access-control-allow-methods': 'GET,POST,PATCH,DELETE,OPTIONS' })
+// ---------- permissions per collection ----------
+const READ = {
+  jobs: ['dashboard', 'customers', 'jobs', 'slips', 'estimates', 'jobcards', 'proforma', 'invoices', 'payments', 'reports'],
+  items: ['inventory', 'invoices', 'proforma', 'estimates', 'jobcards', 'slips', 'reports'],
+  purchases: ['inventory', 'invoices', 'proforma', 'reports'],
+  expenses: ['expenses', 'reports'],
+}
+const WRITE = {
+  jobs: ['customers', 'jobs', 'slips', 'estimates', 'jobcards', 'proforma', 'invoices', 'payments'],
+  items: ['inventory'], purchases: ['inventory'], expenses: ['expenses'],
+}
+
+// ---------- small helpers ----------
+class HttpError extends Error { constructor(code, msg) { super(msg); this.code = code } }
+const bad = (msg, code = 400) => { throw new HttpError(code, msg) }
+const send = (res, code, body, headers = {}) => {
+  res.writeHead(code, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', ...headers })
   res.end(JSON.stringify(body))
 }
-const readBody = (req) => new Promise((ok, bad) => {
-  let d = ''
-  req.on('data', (c) => { d += c; if (d.length > 20000) { bad(new Error('too big')); req.destroy() } })
-  req.on('end', () => { try { ok(JSON.parse(d || '{}')) } catch { bad(new Error('bad json')) } })
+const cookies = (req) => Object.fromEntries(String(req.headers.cookie || '').split(';').map((p) => p.trim().split('=')).filter((p) => p[0]).map(([k, ...v]) => [k, decodeURIComponent(v.join('='))]))
+const readBody = (req, limit = 1_000_000) => new Promise((ok, fail) => {
+  let size = 0; const chunks = []
+  req.on('data', (c) => { size += c.length; if (size > limit) { fail(new HttpError(413, 'Request too big')); req.destroy() } else chunks.push(c) })
+  req.on('end', () => { try { ok(chunks.length ? JSON.parse(Buffer.concat(chunks).toString('utf8')) : {}) } catch { fail(new HttpError(400, 'Bad JSON')) } })
+  req.on('error', fail)
 })
+const clean = (v, n) => String(v ?? '').replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, n)
+const idOk = (id) => typeof id === 'string' && /^[A-Za-z0-9_-]{1,64}$/.test(id)
+const secure = (req) => process.env.COOKIE_SECURE === 'true' || req.headers['x-forwarded-proto'] === 'https'
+const setCookie = (req, token, maxAge) => `${COOKIE}=${token}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${maxAge}${secure(req) ? '; Secure' : ''}`
+
+const attempts = new Map() // login throttle: 8 tries / 10 min per address+username
+const throttled = (key) => {
+  const now = Date.now()
+  const list = (attempts.get(key) || []).filter((t) => now - t < 600000)
+  attempts.set(key, list)
+  return list.length >= 8
+}
+const failed = (key) => attempts.set(key, [...(attempts.get(key) || []), Date.now()])
+const ipOf = (req) => String(req.headers['x-forwarded-for'] || req.socket.remoteAddress || '').split(',')[0].trim()
+
+// ---------- API ----------
+async function api(req, res, url) {
+  const m = req.method
+  const p = url.pathname.replace(/^\/api\/?/, '').split('/').filter(Boolean)
+  const authed = () => {
+    const u = userFromToken(cookies(req)[COOKIE])
+    if (!u) bad('Please log in', 401)
+    return u
+  }
+  const mutating = m !== 'GET' && m !== 'HEAD' && m !== 'OPTIONS'
+  if (mutating) { // block other websites from posting with a visitor's cookie
+    const origin = req.headers.origin
+    if (origin) { try { if (new URL(origin).host !== (req.headers['x-forwarded-host'] || req.headers.host)) bad('Blocked', 403) } catch { bad('Blocked', 403) } }
+  }
+
+  // --- public ---
+  if (p[0] === 'health') return send(res, 200, { ok: true })
+  if (p[0] === 'login' && m === 'POST') {
+    const b = await readBody(req)
+    const username = clean(b.username, 60)
+    const key = ipOf(req) + '|' + username.toLowerCase()
+    if (throttled(key)) bad('Too many attempts. Try again in a few minutes.', 429)
+    const u = db.prepare('SELECT * FROM users WHERE username = ?').get(username)
+    if (!u || !checkPassword(String(b.password ?? ''), u.pw)) { failed(key); bad('Wrong username or password.', 401) }
+    if (!u.active) bad('This account is disabled. Ask a super admin.', 403)
+    attempts.delete(key)
+    const token = createSession(u.id)
+    return send(res, 200, { user: publicUser(u) }, { 'set-cookie': setCookie(req, token, 30 * 86400) })
+  }
+  if (p[0] === 'logout' && m === 'POST') {
+    destroySession(cookies(req)[COOKIE])
+    return send(res, 200, { ok: true }, { 'set-cookie': setCookie(req, '', 0) })
+  }
+  if (p[0] === 'enquiries' && m === 'POST' && !p[1]) { // website contact form
+    const ip = ipOf(req)
+    if (throttled('enq|' + ip)) bad('Too many enquiries, please call us.', 429)
+    failed('enq|' + ip) // counts every try; the limit is checked above
+    const b = await readBody(req, 20000)
+    const name = clean(b.name, 80), phone = clean(b.phone, 20)
+    if (!name || phone.replace(/\D/g, '').length < 10) bad('Name and a 10-digit mobile number are required.')
+    db.prepare('INSERT INTO enquiries (id, created_at, name, phone, vehicle, service, message, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+      .run(crypto.randomUUID(), new Date().toISOString(), name, phone, clean(b.vehicle, 80), clean(b.service, 60), clean(b.message, 1000), 'New')
+    return send(res, 201, { ok: true })
+  }
+
+  // --- everything below needs a logged-in user ---
+  const me = authed()
+
+  if (p[0] === 'me' && !p[1] && m === 'GET') return send(res, 200, { user: publicUser(me) })
+  if (p[0] === 'me' && p[1] === 'password' && m === 'POST') {
+    const b = await readBody(req)
+    if (!checkPassword(String(b.current ?? ''), me.pw)) bad('Current password is wrong.', 400)
+    if (String(b.next ?? '').length < 6) bad('New password must be at least 6 characters.')
+    db.prepare('UPDATE users SET pw = ? WHERE id = ?').run(hashPassword(String(b.next)), me.id)
+    return send(res, 200, { ok: true })
+  }
+
+  // users (list for everyone logged in, changes for super admins only)
+  if (p[0] === 'users') {
+    if (m === 'GET' && !p[1]) {
+      const rows = db.prepare('SELECT * FROM users ORDER BY rowid').all()
+      return send(res, 200, rows.map((u) => (me.role === 'super' ? publicUser(u) : { id: u.id, name: u.name, role: u.role, boss: u.boss || '', active: !!u.active })))
+    }
+    if (me.role !== 'super') bad('Only a super admin can do this.', 403)
+    const fields = (b, existing) => {
+      const name = clean(b.name, 80), username = clean(b.username, 40).replace(/\s/g, '')
+      if (!name || !username) bad('Name and username are required.')
+      const perms = {}
+      PERMS.forEach((k) => { perms[k] = !!(b.perms && b.perms[k]) })
+      return { name, username, perms, boss: clean(b.boss, 64), active: existing?.role === 'super' ? 1 : b.active === false ? 0 : 1 }
+    }
+    if (m === 'POST' && !p[1]) {
+      const b = await readBody(req)
+      const f = fields(b)
+      if (String(b.password ?? '').length < 6) bad('Password must be at least 6 characters.')
+      if (db.prepare('SELECT 1 FROM users WHERE username = ?').get(f.username)) bad('That username is already used.', 409)
+      const id = crypto.randomUUID()
+      db.prepare('INSERT INTO users (id, username, name, role, boss, active, perms, pw, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
+        .run(id, f.username, f.name, 'staff', f.boss, f.active, JSON.stringify(f.perms), hashPassword(String(b.password)), new Date().toISOString())
+      return send(res, 201, publicUser(db.prepare('SELECT * FROM users WHERE id = ?').get(id)))
+    }
+    if (p[1] && (m === 'PUT' || m === 'DELETE')) {
+      const u = db.prepare('SELECT * FROM users WHERE id = ?').get(p[1])
+      if (!u) bad('User not found', 404)
+      if (m === 'DELETE') {
+        if (u.role === 'super') bad('Super admins cannot be deleted.', 403)
+        db.prepare('DELETE FROM users WHERE id = ?').run(u.id)
+        return send(res, 200, { ok: true })
+      }
+      const b = await readBody(req)
+      const f = fields(b, u)
+      if (db.prepare('SELECT 1 FROM users WHERE username = ? AND id <> ?').get(f.username, u.id)) bad('That username is already used.', 409)
+      const perms = u.role === 'super' ? Object.fromEntries(PERMS.map((k) => [k, true])) : f.perms
+      db.prepare('UPDATE users SET username = ?, name = ?, boss = ?, active = ?, perms = ? WHERE id = ?').run(f.username, f.name, u.role === 'super' ? '' : f.boss, f.active, JSON.stringify(perms), u.id)
+      if (b.password) {
+        if (String(b.password).length < 6) bad('Password must be at least 6 characters.')
+        db.prepare('UPDATE users SET pw = ? WHERE id = ?').run(hashPassword(String(b.password)), u.id)
+        destroyUserSessions(u.id)
+      }
+      if (!f.active) destroyUserSessions(u.id)
+      return send(res, 200, publicUser(db.prepare('SELECT * FROM users WHERE id = ?').get(u.id)))
+    }
+  }
+
+  // settings (the shop details + running numbers)
+  if (p[0] === 'settings' && !p[1]) {
+    if (m === 'GET') return send(res, 200, getSetting('shop'))
+    if (m === 'PUT') {
+      const b = await readBody(req)
+      if (!b || typeof b !== 'object') bad('Bad settings')
+      const old = getSetting('shop') || {}
+      if (can(me, 'settings')) { setSetting('shop', b); return send(res, 200, { ok: true }) }
+      // other staff may only raise the running numbers
+      const c = { ...(old.counters || {}) }
+      Object.entries(b.counters || {}).forEach(([k, v]) => { c[k] = Math.max(Number(c[k]) || 0, Number(v) || 0) })
+      setSetting('shop', { ...old, counters: c })
+      return send(res, 200, { ok: true })
+    }
+  }
+  // take the next document numbers (never gives the same number twice)
+  if (p[0] === 'counters' && p[1] === 'take' && m === 'POST') {
+    const out = transaction(() => {
+      const shop = getSetting('shop') || {}
+      const c = { es: 1, jc: 1, inv: 1, ...(shop.counters || {}) }
+      const given = { ...c }
+      setSetting('shop', { ...shop, counters: { es: c.es + 1, jc: c.jc + 1, inv: c.inv + 1 } })
+      return given
+    })
+    return send(res, 200, out)
+  }
+
+  // jobs / items / purchases / expenses
+  if (p[0] === 'data' && COLLECTIONS[p[1]]) {
+    const name = p[1]
+    if (m === 'GET' && !p[2]) {
+      if (!can(me, ...READ[name])) bad('No access', 403)
+      return send(res, 200, listAll(name))
+    }
+    if (m === 'POST' && p[2] === 'sync') {
+      if (!can(me, ...WRITE[name])) bad('You do not have access to change this.', 403)
+      const b = await readBody(req, 8_000_000)
+      const ups = Array.isArray(b.upserts) ? b.upserts : []
+      const dels = Array.isArray(b.deletes) ? b.deletes : []
+      for (const d of ups) {
+        if (!d || typeof d !== 'object' || !idOk(d.id)) bad('Bad record')
+        if (JSON.stringify(d).length > 400_000) bad('Record too big', 413)
+      }
+      if (dels.some((id) => !idOk(id))) bad('Bad id')
+      if (name === 'jobs' && !can(me, 'payments')) {
+        for (const d of ups) {
+          const old = getDoc('jobs', d.id)
+          if (JSON.stringify(old?.payments || []) !== JSON.stringify(d.payments || [])) bad('You do not have permission to change payments.', 403)
+        }
+      }
+      transaction(() => { ups.forEach((d) => upsert(name, d)); dels.forEach((id) => remove(name, id)) })
+      return send(res, 200, { ok: true })
+    }
+  }
+
+  // website enquiries
+  if (p[0] === 'enquiries') {
+    if (!can(me, 'enquiries')) bad('No access', 403)
+    const row = (r) => ({ id: r.id, createdAt: r.created_at, name: r.name, phone: r.phone, vehicle: r.vehicle, service: r.service, message: r.message, status: r.status })
+    if (m === 'GET' && !p[1]) return send(res, 200, db.prepare('SELECT * FROM enquiries ORDER BY created_at DESC LIMIT 1000').all().map(row))
+    if (m === 'PATCH' && idOk(p[1])) {
+      const b = await readBody(req, 2000)
+      if (['New', 'Called', 'Closed'].includes(b.status)) db.prepare('UPDATE enquiries SET status = ? WHERE id = ?').run(b.status, p[1])
+      const r = db.prepare('SELECT * FROM enquiries WHERE id = ?').get(p[1])
+      if (!r) bad('Not found', 404)
+      return send(res, 200, row(r))
+    }
+    if (m === 'DELETE' && idOk(p[1])) { db.prepare('DELETE FROM enquiries WHERE id = ?').run(p[1]); return send(res, 200, { ok: true }) }
+  }
+
+  // backup / restore (super admins)
+  if (p[0] === 'backup' && m === 'GET') {
+    if (me.role !== 'super') bad('Only a super admin can do this.', 403)
+    return send(res, 200, { version: 1, shop: getSetting('shop'), jobs: listAll('jobs'), inventory: { items: listAll('items'), purchases: listAll('purchases') }, expenses: listAll('expenses') })
+  }
+  if (p[0] === 'restore' && m === 'POST') {
+    if (me.role !== 'super') bad('Only a super admin can do this.', 403)
+    const b = await readBody(req, 50_000_000)
+    if (!Array.isArray(b.jobs)) bad('Not a valid backup file.')
+    transaction(() => {
+      Object.keys(COLLECTIONS).forEach((n) => db.exec(`DELETE FROM ${COLLECTIONS[n].table}`))
+      b.jobs.filter((d) => idOk(d?.id)).forEach((d) => upsert('jobs', d))
+      ;(b.inventory?.items || []).filter((d) => idOk(d?.id)).forEach((d) => upsert('items', d))
+      ;(b.inventory?.purchases || []).filter((d) => idOk(d?.id)).forEach((d) => upsert('purchases', d))
+      ;(b.expenses || []).filter((d) => idOk(d?.id)).forEach((d) => upsert('expenses', d))
+      if (b.shop && typeof b.shop === 'object') setSetting('shop', b.shop)
+    })
+    return send(res, 200, { ok: true })
+  }
+
+  bad('Not found', 404)
+}
+
+// ---------- website files ----------
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.svg': 'image/svg+xml', '.xlsx': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', '.ico': 'image/x-icon', '.json': 'application/json' }
+function serveFile(req, res, url) {
+  let rel = decodeURIComponent(url.pathname)
+  if (rel === '/' || rel === '') rel = '/index.html'
+  const file = path.resolve(DIST, '.' + rel)
+  if (!file.startsWith(DIST + path.sep) && file !== DIST) { res.writeHead(403); return res.end('Forbidden') }
+  fs.stat(file, (err, st) => {
+    if (err || !st.isFile()) {
+      if (!fs.existsSync(path.join(DIST, 'index.html'))) { res.writeHead(200, { 'content-type': 'text/plain' }); return res.end('Run "npm run build" first, then restart the server.') }
+      res.writeHead(404, { 'content-type': 'text/plain' }); return res.end('Not found')
+    }
+    const ext = path.extname(file).toLowerCase()
+    res.writeHead(200, { 'content-type': TYPES[ext] || 'application/octet-stream', 'cache-control': rel.startsWith('/assets/') ? 'public, max-age=31536000, immutable' : 'no-cache' })
+    fs.createReadStream(file).pipe(res)
+  })
+}
 
 http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://x')
-  if (req.method === 'OPTIONS') return send(res, 204, {})
-  const m = url.pathname.match(/^\/api\/enquiries(?:\/([\w-]+))?$/)
-  if (!m) return send(res, 404, { error: 'not found' })
-  try {
-    if (req.method === 'POST' && !m[1]) {
-      if (limited(req.socket.remoteAddress)) return send(res, 429, { error: 'Too many enquiries, please call us.' })
-      const b = await readBody(req)
-      const phone = clean(b.phone, 20)
-      const name = clean(b.name, 80)
-      if (!name || phone.replace(/\D/g, '').length < 10) return send(res, 400, { error: 'Name and a 10-digit mobile number are required.' })
-      const row = { id: crypto.randomUUID(), createdAt: new Date().toISOString(), name, phone, vehicle: clean(b.vehicle, 80), service: clean(b.service, 60), message: clean(b.message, 1000), status: 'New' }
-      const rows = load(); rows.unshift(row); save(rows)
-      return send(res, 201, { ok: true })
+  if (url.pathname.startsWith('/api/') || url.pathname === '/api') {
+    try { await api(req, res, url) } catch (e) {
+      if (e instanceof HttpError) return send(res, e.code, { error: e.message })
+      console.error(e)
+      send(res, 500, { error: 'Server error' })
     }
-    if (!isAdmin(req)) return send(res, 401, { error: 'Wrong admin key' })
-    if (req.method === 'GET' && !m[1]) return send(res, 200, load())
-    if (req.method === 'PATCH' && m[1]) {
-      const b = await readBody(req)
-      const rows = load(); const r = rows.find((x) => x.id === m[1])
-      if (!r) return send(res, 404, { error: 'not found' })
-      if (['New', 'Called', 'Closed'].includes(b.status)) r.status = b.status
-      save(rows); return send(res, 200, r)
-    }
-    if (req.method === 'DELETE' && m[1]) { save(load().filter((x) => x.id !== m[1])); return send(res, 200, { ok: true }) }
-    send(res, 405, { error: 'method not allowed' })
-  } catch (e) { send(res, 400, { error: e.message }) }
-}).listen(PORT, () => console.log('Enquiry server on http://localhost:' + PORT))
+    return
+  }
+  if (req.method !== 'GET' && req.method !== 'HEAD') { res.writeHead(405); return res.end() }
+  serveFile(req, res, url)
+}).listen(PORT, () => console.log(`Maruthi Motors running on http://localhost:${PORT}  (database: ${DB_PATH})`))

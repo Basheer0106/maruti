@@ -519,3 +519,4 @@ td.okc, .okc { color: #1b6b35; } .badc { color: #b3141c; }
 /* off-screen A4 pages used to make the PDF download */
 .pdf-root { position: fixed; left: -12000px; top: 0; width: 210mm; pointer-events: none; }
 @media print { .pdf-root { display: none !important; } }
+.boot { min-height: 100vh; display: grid; place-items: center; color: #5a6280; font-size: 18px; background: #f1f3f9; }

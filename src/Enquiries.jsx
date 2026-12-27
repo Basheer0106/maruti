@@ -1,38 +1,25 @@
 import { useEffect, useState, useCallback } from 'react'
-import { API_URL, waLink } from './config.js'
+import { waLink } from './config.js'
+import { api } from './api.js'
 import { downloadCSV } from './ui.jsx'
 
 const STATUSES = ['New', 'Called', 'Closed']
-const BUILT_IN_KEY = typeof __ADMIN_KEY__ !== 'undefined' ? __ADMIN_KEY__ : ''
 
 export default function Enquiries({ toast }) {
-  const key = BUILT_IN_KEY
   const [rows, setRows] = useState(null)
   const [err, setErr] = useState('')
   const [filter, setFilter] = useState('All')
 
-  const call = useCallback(async (method, id, body) => {
-    const r = await fetch(`${API_URL}/api/enquiries${id ? '/' + id : ''}`, {
-      method, headers: { 'content-type': 'application/json', ...(key ? { 'x-admin-key': key } : {}) }, body: body ? JSON.stringify(body) : undefined,
-    })
-    if (r.status === 401) throw new Error('The server asks for an admin key. Set ADMIN_KEY and VITE_ADMIN_KEY to the same value and deploy again, or remove ADMIN_KEY on the server.')
-    if (!r.ok) throw new Error('Server error (' + r.status + ')')
-    return r.json()
-  }, [key])
-
   const load = useCallback(async () => {
     setErr('')
-    try { setRows(await call('GET')) } catch (e) {
-      setRows(null)
-      setErr(e.message === 'Failed to fetch' ? 'Cannot reach the enquiry server. Locally run "npm run server"; on Vercel connect the Upstash storage (see README).' : e.message)
-    }
-  }, [call])
+    try { setRows(await api.enquiries()) } catch (e) { setRows(null); setErr(e.message) }
+  }, [])
 
   useEffect(() => { load() }, [load])
 
   const shown = (rows || []).filter((r) => filter === 'All' || r.status === filter)
-  const setStatus = async (r, status) => { try { await call('PATCH', r.id, { status }); setRows(rows.map((x) => (x.id === r.id ? { ...x, status } : x))) } catch (e) { toast(e.message) } }
-  const remove = async (r) => { if (!window.confirm(`Delete enquiry from ${r.name}?`)) return; try { await call('DELETE', r.id); setRows(rows.filter((x) => x.id !== r.id)); toast('Enquiry deleted') } catch (e) { toast(e.message) } }
+  const setStatus = async (r, status) => { try { await api.setEnquiryStatus(r.id, status); setRows(rows.map((x) => (x.id === r.id ? { ...x, status } : x))) } catch (e) { toast(e.message) } }
+  const remove = async (r) => { if (!window.confirm(`Delete enquiry from ${r.name}?`)) return; try { await api.deleteEnquiry(r.id); setRows(rows.filter((x) => x.id !== r.id)); toast('Enquiry deleted') } catch (e) { toast(e.message) } }
   const when = (iso) => new Date(iso).toLocaleString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })
 
   return (
