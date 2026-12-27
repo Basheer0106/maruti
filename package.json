@@ -11,8 +11,10 @@
     "package:hostinger": "node scripts/package-hostinger.mjs"
   },
   "dependencies": {
+    "exceljs": "^4.4.0",
     "html2canvas": "^1.4.1",
     "jspdf": "^2.5.2",
+    "jszip": "^3.10.2",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
     "write-excel-file": "^4.1.23"

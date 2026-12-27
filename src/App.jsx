@@ -9,7 +9,7 @@ import { PERMS, seedUsers, seedStaff } from './auth.js'
 import { SHOW_APP, SHOW_LANDING, HOME_HREF, waLink } from './config.js'
 import Landing from './Landing.jsx'
 import { F, downloadCSV, downloadXlsx } from './ui.jsx'
-import { docSheet } from './docSheets.js'
+import { downloadWorkbook } from './xlsxTemplate.js'
 import Login from './Login.jsx'
 import Inventory, { PurchaseModal, applyPurchase } from './Inventory.jsx'
 import Expenses from './Expenses.jsx'
@@ -1268,9 +1268,8 @@ export default function App() {
     const job = normJobs.find((j) => j.id === id)
     if (!job) return
     try {
-      const safe = (t) => String(t || '').replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '')
-      const { rows, widths } = docSheet(mode, job, shopFull)
-      await downloadXlsx(`${DOC_META[mode].single.replace(/\s+/g, '-')}-${safe(DOC_META[mode].ref(job))}-${safe(job.customer.name)}.xlsx`, rows, widths)
+      const name = `${job.vehicle.no || 'vehicle'} ${job.vehicle.model || ''}`.trim().replace(/[\\/:*?"<>|]+/g, ' ') + '.xlsx'
+      await downloadWorkbook(job, shopFull, mode, name)
     } catch (e) { window.alert('Could not create the Excel file.') }
   }
   const downloadDoc = (id, mode) => (mode === 'invoice' ? pdfNow(id, mode) : xlsxNow(id, mode))
