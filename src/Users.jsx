@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { F, Modal } from './ui.jsx'
+import { F, Modal, downloadCSV } from './ui.jsx'
 import { PERMS, hashPw, newStaff } from './auth.js'
 import { waLink } from './config.js'
 
@@ -121,6 +121,7 @@ export default function Users({ users, setUsers, me, toast }) {
       <div className="topbar">
         <div><h2>Super admin &amp; staff accounts</h2><div className="hint">Two super admins have full access and can create users. For each user, tick the areas they may open.</div></div>
         <div className="spacer" />
+        <button className="btn" onClick={() => downloadCSV('users.csv', ['Name', 'Username', 'Role', 'Reports to', 'Status', 'Access'], users.map((u) => [u.name, u.username, u.role === 'super' ? 'Super admin' : 'Staff', users.find((x) => x.id === u.boss)?.name || '', u.active ? 'Active' : 'Disabled', u.role === 'super' ? 'Full access' : PERMS.filter(([k]) => u.perms[k]).map(([, l]) => l).join('; ')]))}>Download CSV</button>
         <button className="btn primary" onClick={() => setEdit({ user: newStaff(), isNew: true })}>+ Add user</button>
       </div>
       <div className="card tbl">

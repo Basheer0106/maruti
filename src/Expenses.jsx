@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { F, Modal } from './ui.jsx'
+import { F, Modal, downloadCSV } from './ui.jsx'
 import { EXPENSE_CATEGORIES, PAY_MODES, fmtDate, money, num, todayStr, uid } from './utils.js'
 
 const inr = (n) => '₹' + money(n).replace('.00', '')
@@ -37,6 +37,8 @@ export default function Expenses({ expenses, setExpenses, toast, user, canEdit =
     <div className="page">
       <div className="topbar">
         <div><h2>Expenses</h2><div className="hint">Shop expenses, salary and other costs. These reduce the profit in Reports.</div></div>
+        <div className="spacer" />
+        <button className="btn" onClick={() => downloadCSV('expenses.csv', ['Date', 'Category', 'Details', 'Paid by', 'Amount', 'Entered by'], rows.map((e) => [e.date, e.category, e.note, e.mode, e.amount, e.by]))}>Download CSV</button>
       </div>
 
       {canEdit && (

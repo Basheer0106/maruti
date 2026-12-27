@@ -8,7 +8,7 @@ import { buildDemo, OLD_DEMO_PHONES } from './demo.js'
 import { PERMS, seedUsers, seedStaff } from './auth.js'
 import { SHOW_APP, SHOW_LANDING, HOME_HREF, waLink } from './config.js'
 import Landing from './Landing.jsx'
-import { F } from './ui.jsx'
+import { F, downloadCSV } from './ui.jsx'
 import Login from './Login.jsx'
 import Inventory, { PurchaseModal, applyPurchase } from './Inventory.jsx'
 import Expenses from './Expenses.jsx'
@@ -473,8 +473,8 @@ function Editor({ job, setJob, shop, onBack, backLabel, onPrint, page, jobs, onS
 
       <div className="ed-right">
         <div className="pv-actions">
-          <button className="btn primary" onClick={() => tryPrint(doc)}>Print this sheet (A4)</button>
-          <button className="btn" onClick={() => tryPrint('all')}>Print all 5</button>
+          <button className="btn primary" onClick={() => tryPrint(doc)}>Print / Save as PDF (A4)</button>
+          <button className="btn" onClick={() => tryPrint('all')}>Print / PDF all 5</button>
           <a className="btn wa-btn" target="_blank" rel="noreferrer" href={waLink(waText(job, shop, page), waNumber(job.customer.phone))}>Send on WhatsApp</a>
           <span className="saved">Saved automatically</span>
         </div>
@@ -507,6 +507,8 @@ function Customers({ jobs, onOpen, onNew, onNewVisit, onDelete, onStatus, onPay 
         <h2>All Jobs</h2>
         <div className="spacer" />
         <input className="search" placeholder=" Search name, phone, vehicle no, JC no…" value={q} onChange={(e) => setQ(e.target.value)} />
+        <button className="btn" onClick={() => downloadCSV('all-jobs.csv', ['Date', 'Customer', 'Phone', 'Address', 'Vehicle no', 'Model', 'Service', 'JC no', 'Invoice no', 'Amount', 'Paid', 'Balance', 'Status', 'Billed by'],
+          list.map((j) => [String(j.createdAt || '').slice(0, 10), j.customer.name, j.customer.phone, j.customer.address, j.vehicle.no, j.vehicle.model, j.vehicle.service, j.jobcard.no, j.bill.invoiceNo, billNet(j), paidOf(j), dueOf(j), j.status, j.soldBy]))}>Download CSV</button>
         <button className="btn primary" onClick={onNew}>+ New customer / job</button>
       </div>
       <div className="stats">
@@ -881,6 +883,9 @@ function DocList({ kind, jobs, go, onPrint, onNew, onDelete, onPay }) {
         <select value={st} onChange={(e) => setSt(e.target.value)} style={{ width: 'auto' }}>
           {['All', ...STATUSES].map((s) => <option key={s}>{s}</option>)}
         </select>
+        <button className="btn" onClick={() => downloadCSV(m.plural.toLowerCase().replace(/\s+/g, '-') + '.csv',
+          ['No', 'Date', 'Customer', 'Phone', 'Vehicle', 'Service', 'Amount', 'Status', ...(m === DOC_META.invoice ? ['Paid', 'Balance', 'Payment', 'Billed by'] : [])],
+          rows.map((j) => [m.ref(j), String(m.date(j) || '').slice(0, 10), j.customer.name, j.customer.phone, j.vehicle.no, j.vehicle.service, m.amount(j) || 0, j.status, ...(m === DOC_META.invoice ? [paidOf(j), dueOf(j), payStatus(j), j.soldBy] : [])]))}>Download CSV</button>
         <button className="btn primary" onClick={onNew}>+ New {m.single}</button>
       </div>
       <div className="stats s3">
@@ -935,6 +940,8 @@ function CustomersPage({ jobs, go, onAdd }) {
         <div><h2>Customers <span className="count">{groups.length}</span></h2><div className="hint">Click a customer to see all their vehicles, estimates, job cards and invoices.</div></div>
         <div className="spacer" />
         <input className="search" placeholder=" Search name, phone, address, vehicle no…" value={q} onChange={(e) => setQ(e.target.value)} />
+        <button className="btn" onClick={() => downloadCSV('customers.csv', ['Customer', 'Phone', 'Email', 'Address', 'Pincode', 'State', 'GSTIN', 'Vehicles', 'Visits', 'Total billed', 'Paid', 'Balance', 'Last visit'],
+          list.map((g) => [g.rep.customer.name, g.rep.customer.phone, g.rep.customer.email, g.rep.customer.address, g.rep.customer.pincode, g.rep.customer.state, g.rep.customer.gstin, g.vehicles, g.jobs.length, g.billed, g.paid, g.due, String(g.last || '').slice(0, 10)]))}>Download CSV</button>
         <button className="btn primary" onClick={() => setAdding(true)}>+ Add customer</button>
       </div>
       <div className="card tbl">

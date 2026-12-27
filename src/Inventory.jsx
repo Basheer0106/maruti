@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { F, Modal } from './ui.jsx'
+import { F, Modal, downloadCSV } from './ui.jsx'
 import { avgCostNet, fmtDate, itemCodeOf, money, num, purchaseCalc, stockMap, todayStr, uid } from './utils.js'
 
 const inr = (n) => '₹' + money(n).replace('.00', '')
@@ -129,6 +129,9 @@ export default function Inventory({ inv, setInv, jobs, toast, canEdit = true }) 
         <div><h2>Inventory</h2><div className="hint">Add purchases to increase stock. Parts sold on a bill reduce stock automatically.</div></div>
         <div className="spacer" />
         <input className="search" placeholder="Search item name or item no (e.g. tyre)…" value={q} onChange={(e) => setQ(e.target.value)} />
+        <button className="btn" onClick={() => (tab === 'purchases'
+          ? downloadCSV('purchases.csv', ['Date', 'Supplier', 'Bill no', 'Item no', 'Item', 'Qty', 'Rate', 'GST %', 'Cost without GST', 'GST', 'Total'], purchases.map((p) => [p.date, p.supplier, p.billNo, inv.items.find((i) => i.id === p.itemId)?.code || '', itemName(p.itemId), p.qty, p.rate, p.gst ?? 18, purchaseCalc(p).net.toFixed(2), purchaseCalc(p).gst.toFixed(2), purchaseCalc(p).total.toFixed(2)]))
+          : downloadCSV('inventory-stock.csv', ['Item no', 'Item', 'HSN', 'Purchased', 'Sold', 'Available', 'Buying price', 'Selling price'], items.map((i) => [i.code, i.name, i.hsn, sm[i.id].in, sm[i.id].out, sm[i.id].stock, i.buyPrice, i.sellPrice])))}>Download CSV</button>
         {canEdit && <button className="btn" onClick={() => setEditItem(blankItem())}>+ Add item</button>}
         {canEdit && <button className="btn primary" onClick={() => setAddPurchase(true)}>+ Add purchase</button>}
       </div>

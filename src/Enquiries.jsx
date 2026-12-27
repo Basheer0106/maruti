@@ -1,5 +1,6 @@
 import { useEffect, useState, useCallback } from 'react'
 import { API_URL, waLink } from './config.js'
+import { downloadCSV } from './ui.jsx'
 
 const STATUSES = ['New', 'Called', 'Closed']
 const BUILT_IN_KEY = typeof __ADMIN_KEY__ !== 'undefined' ? __ADMIN_KEY__ : ''
@@ -59,6 +60,7 @@ export default function Enquiries({ toast }) {
         <div className="spacer" />
         <select value={filter} onChange={(e) => setFilter(e.target.value)}>{['All', ...STATUSES].map((s) => <option key={s}>{s}</option>)}</select>
         <button className="btn" onClick={load}>Refresh</button>
+        {rows && <button className="btn" onClick={() => downloadCSV('website-enquiries.csv', ['Received', 'Name', 'Phone', 'Vehicle', 'Service', 'Message', 'Status'], shown.map((r) => [r.createdAt, r.name, r.phone, r.vehicle, r.service, r.message, r.status]))}>Download CSV</button>}
         {!BUILT_IN_KEY && <button className="btn" onClick={() => { localStorage.removeItem(STORE); setKey(''); setRows(null) }}>Forget key</button>}
       </div>
       {err && <div className="card" style={{ padding: 16, color: '#b3141c' }}>{err}</div>}
