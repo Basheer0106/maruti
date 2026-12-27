@@ -86,18 +86,39 @@ export function useLocalStorage(key, initial) {
 }
 
 // ---------- defaults ----------
+export const DEFAULT_TERMS = [
+  'No credit. Full payment must be made before the vehicle is delivered.',
+  'For insurance vehicles an additional 2% service charge is applicable.',
+  'No warranty is given on spare parts. Any manufacturer warranty is handled by the manufacturer.',
+  'Estimate amounts are approximate. Any extra work will be informed to the customer and charged separately.',
+  'Vehicles must be collected within 3 days of intimation; parking charges apply after that.',
+  'The workshop is not responsible for valuables or personal belongings left inside the vehicle.',
+  'All disputes are subject to Krishnagiri jurisdiction.',
+].join('\n')
+
 export const DEFAULT_SETTINGS = {
+  v: 2,
   shopName: 'MARUTHI MOTORS',
-  tagline: 'MULTI BRAND CAR SERVICE AND BODYSHOP',
-  address: 'NATHIMADU FLYOVER NEAR, KAVERIPATTINAM, KRISHNAGIRI-635112.',
-  phone: '9626440362, 7397175417',
-  email: '',
+  tagline: 'MULTI BRAND CAR SERVICE & REPAIR',
+  address: '251/2C, NARIMEDU, KAVERIPATTINAM, KRISHNAGIRI, TAMIL NADU - 635112.',
+  phone: '9342040362, 9952475123',
+  email: 'maruthimotorskrpm@gmail.com',
   gstin: '',
+  terms: DEFAULT_TERMS,
   counters: { es: 10, jc: 40, inv: 1 },
 }
 
 export const ACCESSORIES = ['Jack & Handle', 'Tool Kit', 'Spare Wheel', 'Battery', 'Bulb', 'Stereo and Remote', 'Mats', 'Perfume', 'Idle', 'Wheel Cap', 'Alloy Wheel Cap']
-export const SERVICE_TYPES = ['PMS', 'BODYSHOP', 'GENERAL SERVICE', 'REPAIR', 'ACCIDENT', 'INSURANCE CLAIM']
+export const SERVICE_TYPES = ['PMS', 'BODYSHOP', 'GENERAL SERVICE', 'WATER WASH', 'RUNNING REPAIR (RR)', 'ACCIDENT', 'INSURANCE CLAIM']
+export const JOB_TYPES = ['Water wash', 'Running repair (RR)', 'Periodic service (PMS)', 'Denting & painting', 'AC service', 'Brake service', 'Wheel alignment & balancing', 'Engine work', 'Electrical work', 'Insurance claim work']
+export const PAY_MODES = ['Cash', 'UPI']
+export const EXPENSE_CATEGORIES = ['Shop expense', 'Salary', 'Rent', 'Electricity', 'Water', 'Tools & equipment', 'Consumables (paint, thinner, etc.)', 'Transport', 'Food & tea', 'Other']
+
+export function todayStr() {
+  const d = new Date()
+  d.setMinutes(d.getMinutes() - d.getTimezoneOffset())
+  return d.toISOString().slice(0, 10)
+}
 export const STATUSES = ['Open', 'In progress', 'Ready', 'Delivered']
 
 const fy = () => {
@@ -120,6 +141,9 @@ export function newJob(settings, base) {
     id: uid(),
     createdAt: new Date().toISOString(),
     status: 'Open',
+    payments: [],
+    soldBy: '',
+    soldById: '',
     customer: { title: 'Mr', name: '', address: '', pincode: '', state: 'TAMILNADU & 33', phone: '', email: '', gstin: '' },
     vehicle: { no: '', chassis: '', model: '', year: '', km: '', colour: '', service: 'PMS', insurance: '' },
     slip: {
@@ -138,10 +162,10 @@ export function newJob(settings, base) {
       process: { service: '', roadTest: '', washing: '', finalInspection: '' },
     },
     bill: {
-      invoiceNo: nn.inv, invoiceDate: nowLocal(), taxPct: 0,
-      parts: rows(12, () => ({ desc: '', hsn: '', qty: '', rate: '' })),
+      invoiceNo: nn.inv, invoiceDate: nowLocal(), taxPct: 18,
+      parts: rows(12, () => ({ desc: '', hsn: '', qty: '', rate: '', itemId: '' })),
       labour: rows(6, () => ({ desc: '', hsn: '', amount: '' })),
-      discountParts: '', discountLabour: '', remarks: '', insurance: '', ins: '', insEmail: '', pan: '',
+      gstInclusive: false, discountParts: '', discountLabour: '', remarks: '', insurance: '', ins: '', insEmail: '', pan: '', isInsurance: false,
     },
   }
   if (base) {
@@ -157,11 +181,12 @@ export function normalizeJob(j, settings) {
   return {
     ...f, ...j,
     customer: { ...f.customer, ...j.customer },
-    vehicle: { ...f.vehicle, ...j.vehicle },
+    vehicle: { ...f.vehicle, ...j.vehicle, ...(j.vehicle && j.vehicle.service === 'REPAIR' ? { service: 'RUNNING REPAIR (RR)' } : {}) },
     slip: { ...f.slip, ...j.slip },
     estimate: { ...f.estimate, ...j.estimate },
     jobcard: { ...f.jobcard, ...j.jobcard, process: { ...f.jobcard.process, ...(j.jobcard || {}).process } },
     bill: { ...f.bill, ...j.bill },
+    payments: j.payments || [],
   }
 }
 
@@ -178,21 +203,80 @@ export function calcEstimate(e) {
   return { parts, rr, tink, paint, subLabour, tax, labour, net: labour + parts }
 }
 
-export function calcBill(b) {
+export const isInterState = (state) => {
+  const t = (state || '').trim()
+  return !!t && !/33|tamil/i.test(t)
+}
+
+// GST: 18% = CGST 9% + SGST 9% inside Tamil Nadu, IGST 18% for other states.
+export function calcBill(b, customerState) {
   const pct = num(b.taxPct)
+  const inter = isInterState(customerState)
+  // "Prices include GST": the typed rates/amounts already contain the GST, so take it out first.
+  const k = b.gstInclusive && pct ? 1 / (1 + pct / 100) : 1
   const partRows = b.parts.map((r) => {
-    const taxable = num(r.qty) * num(r.rate)
+    const taxable = num(r.qty) * num(r.rate) * k
     return { ...r, taxable, tax: (taxable * pct) / 100 }
   })
   const partsSub = partRows.reduce((s, r) => s + r.taxable, 0)
-  const labourSub = b.labour.reduce((s, r) => s + num(r.amount), 0)
-  const partsNet = Math.max(0, partsSub - num(b.discountParts))
-  const labourNet = Math.max(0, labourSub - num(b.discountLabour))
-  const half = pct / 2
-  const partsCgst = (partsNet * half) / 100
-  const labourCgst = (labourNet * half) / 100
-  const partsTotal = partsNet + 2 * partsCgst
-  const labourTotal = labourNet + 2 * labourCgst
-  const net = Math.ceil(partsTotal + labourTotal - 1e-9)
-  return { partRows, partsSub, labourSub, partsNet, labourNet, half, partsCgst, labourCgst, partsTotal, labourTotal, net, taxPaid: 2 * partsCgst }
+  const labourSub = b.labour.reduce((s, r) => s + num(r.amount), 0) * k
+  const partsNet = Math.max(0, partsSub - num(b.discountParts) * k)
+  const labourNet = Math.max(0, labourSub - num(b.discountLabour) * k)
+  const partsTax = (partsNet * pct) / 100
+  const labourTax = (labourNet * pct) / 100
+  const taxable = partsNet + labourNet
+  const gst = partsTax + labourTax
+  const cgst = inter ? 0 : gst / 2
+  const sgst = inter ? 0 : gst / 2
+  const igst = inter ? gst : 0
+  const insCharge = b.isInsurance ? taxable * 0.02 : 0
+  const partsTotal = partsNet + partsTax
+  const labourTotal = labourNet + labourTax
+  const grand = partsTotal + labourTotal + insCharge
+  const net = grand > 0 ? Math.ceil(grand - 1e-9) : 0
+  return { partRows, partsSub, labourSub, partsNet, labourNet, partsTax, labourTax, taxable, gst, cgst, sgst, igst, inter, pct, insCharge, partsTotal, labourTotal, grand, net, roundOff: net - grand }
+}
+
+// ---------- payments ----------
+export const paidOf = (job) => (job.payments || []).reduce((t, p) => t + num(p.amount), 0)
+// Amount the customer has to pay: the invoice amount, or the estimate amount if the invoice is still empty.
+export const billNet = (job) => calcBill(job.bill, job.customer?.state).net || calcEstimate(job.estimate).net
+export const dueOf = (job) => Math.max(0, billNet(job) - paidOf(job))
+export function payStatus(job) {
+  const net = billNet(job)
+  if (!net) return 'No bill'
+  const p = paidOf(job)
+  if (p <= 0) return 'Unpaid'
+  if (p >= net - 0.5) return 'Paid'
+  return 'Partial'
+}
+
+// ---------- purchases (GST) ----------
+// A purchase bill normally already contains GST. By default the rate is treated as GST-inclusive (18%).
+export function purchaseCalc(p) {
+  const gross = num(p.qty) * num(p.rate)
+  const g = p.gst === undefined || p.gst === '' ? 18 : num(p.gst)
+  const inc = p.inc !== false
+  if (inc) { const net = gross / (1 + g / 100); return { net, gst: gross - net, total: gross, g } }
+  const gst = (gross * g) / 100
+  return { net: gross, gst, total: gross + gst, g }
+}
+// Average buying cost per unit WITHOUT GST (used to work out real profit).
+export function avgCostNet(item, purchases) {
+  const ps = purchases.filter((p) => p.itemId === item.id && num(p.qty) > 0)
+  const qty = ps.reduce((t, p) => t + num(p.qty), 0)
+  if (qty > 0) return ps.reduce((t, p) => t + purchaseCalc(p).net, 0) / qty
+  return num(item.buyPrice) / 1.18
+}
+export const itemCodeOf = (n) => 'ITM-' + String(n).padStart(3, '0')
+
+// ---------- inventory ----------
+// Stock = opening + purchases - quantity sold on bills (parts rows linked to the item).
+export function stockMap(inv, jobs) {
+  const m = {}
+  inv.items.forEach((i) => { m[i.id] = { in: num(i.opening), out: 0, stock: 0 } })
+  inv.purchases.forEach((p) => { if (m[p.itemId]) m[p.itemId].in += num(p.qty) })
+  jobs.forEach((j) => (j.bill?.parts || []).forEach((r) => { if (r.itemId && m[r.itemId]) m[r.itemId].out += num(r.qty) }))
+  Object.values(m).forEach((v) => { v.stock = v.in - v.out })
+  return m
 }

@@ -1,4 +1,4 @@
-import { ACCESSORIES, amountInWords, calcBill, calcEstimate, fmtDate, fmtDateTime, money, num } from '../utils.js'
+import { ACCESSORIES, amountInWords, calcBill, calcEstimate, fmtDate, fmtDateTime, money, num, paidOf } from '../utils.js'
 
 const pad = (arr, n, make) => {
   const out = [...arr]
@@ -38,6 +38,17 @@ const Sign = ({ left = 'Customer Signature', right = 'Authorised Signature' }) =
   </div>
 )
 
+function Terms({ shop }) {
+  const lines = String(shop.terms || '').split('\n').map((x) => x.trim()).filter(Boolean)
+  if (!lines.length) return null
+  return (
+    <div className="terms">
+      <b>Terms &amp; Conditions</b>
+      <ol>{lines.map((l, i) => <li key={i}>{l}</li>)}</ol>
+    </div>
+  )
+}
+
 const ACCEPT =
   'I accept that the vehicle condition as indicated in this document is true and correct and authorize the work described in this document to be carried out using necessary parts and material. I accept all the terms and conditions mentioned in the ESTIMATE / REPAIR ORDER.'
 
@@ -47,8 +58,8 @@ const ACCEPT =
 export function InventorySlip({ job, shop }) {
   const { customer: c, vehicle: v, slip: s } = job
   const voice = pad(s.voice, 9, () => '')
-  const parts = pad(s.parts, 9, () => ({}))
-  const labour = pad(s.labour, 9, () => ({}))
+  const parts = pad(s.parts.filter((r) => r.desc || r.amount), 6, () => ({}))
+  const labour = pad(s.labour.filter((r) => r.desc || r.amount), 6, () => ({}))
   const pSub = s.parts.reduce((t, r) => t + num(r.amount), 0)
   const lSub = s.labour.reduce((t, r) => t + num(r.amount), 0)
   return (
@@ -172,6 +183,7 @@ export function InventorySlip({ job, shop }) {
       </div>
 
       <p className="fine">{ACCEPT}</p>
+      <Terms shop={shop} />
       <Sign />
     </div>
   )
@@ -183,7 +195,7 @@ export function InventorySlip({ job, shop }) {
 export function Estimate({ job, shop }) {
   const { customer: c, vehicle: v, estimate: e } = job
   const t = calcEstimate(e)
-  const items = pad(e.items, 20, () => ({}))
+  const items = pad(e.items, 14, () => ({}))
   return (
     <div className="sheet">
       <Header shop={shop} />
@@ -260,6 +272,7 @@ export function Estimate({ job, shop }) {
         </table>
       </div>
       <div className="words">{amountInWords(t.net)}</div>
+      <Terms shop={shop} />
       <Sign left="Customer Sign" right="Authorised Sign" />
     </div>
   )
@@ -340,6 +353,7 @@ export function JobCard({ job, shop }) {
         </tbody>
       </table>
       <p className="fine">{ACCEPT}</p>
+      <Terms shop={shop} />
       <Sign />
     </div>
   )
@@ -350,15 +364,15 @@ export function JobCard({ job, shop }) {
 /* ------------------------------------------------------------------ */
 export function BillDoc({ job, shop, kind }) {
   const { customer: c, vehicle: v, jobcard: j, bill: b } = job
-  const t = calcBill(b)
+  const t = calcBill(b, c.state)
   const isInv = kind === 'invoice'
-  const parts = pad(t.partRows, 12, () => ({}))
-  const labour = pad(b.labour, 6, () => ({}))
+  const parts = pad(t.partRows.filter((r) => r.desc || num(r.qty) || num(r.rate)), 7, () => ({}))
+  const labour = pad(b.labour.filter((r) => r.desc || num(r.amount)), 3, () => ({}))
   const pct = num(b.taxPct)
   const name = [c.title, c.name].filter(Boolean).join(' ')
   return (
     <div className="sheet">
-      <Header shop={shop} logo={isInv ? '/logo2.png' : '/logo.png'} />
+      <Header shop={shop} />
       <div className="dtitle">{isInv ? 'TAX INVOICE' : 'PROFORMA INVOICE'}</div>
 
       <div className="grid2 info">
@@ -454,6 +468,14 @@ export function BillDoc({ job, shop, kind }) {
         <div className="note">
           <b>{isInv ? 'Remarks' : 'NOTE'}</b>
           <div>{b.remarks}</div>
+          {isInv && (job.payments || []).length > 0 && (
+            <div className="paylines">
+              <b>Payments received</b>
+              {(job.payments || []).map((p, i) => (
+                <div key={i}>{fmtDate(p.date)} – {p.mode}{p.ref ? ` (${p.ref})` : ''}: {money(num(p.amount))}</div>
+              ))}
+            </div>
+          )}
         </div>
         <table className="kv sum">
           <thead>
@@ -461,16 +483,33 @@ export function BillDoc({ job, shop, kind }) {
           </thead>
           <tbody>
             <tr><th>Sub Total Amount</th><td className="r">{money(t.partsSub)}</td><td className="r">{money(t.labourSub)}</td></tr>
-            <tr><th>Less Discount</th><td className="r">{money(num(b.discountParts), true)}</td><td className="r">{money(num(b.discountLabour), true)}</td></tr>
-            <tr><th>CGST @ {t.half}%</th><td className="r">{money(t.partsCgst)}</td><td className="r">{money(t.labourCgst)}</td></tr>
-            <tr><th>SGST @ {t.half}%</th><td className="r">{money(t.partsCgst)}</td><td className="r">{money(t.labourCgst)}</td></tr>
+            {(num(b.discountParts) > 0 || num(b.discountLabour) > 0) && (
+              <tr><th>Less Discount</th><td className="r">{money(num(b.discountParts), true)}</td><td className="r">{money(num(b.discountLabour), true)}</td></tr>
+            )}
+            {t.pct > 0 && !t.inter && (
+              <>
+                <tr><th>CGST @ {t.pct / 2}%</th><td className="r">{money(t.partsTax / 2)}</td><td className="r">{money(t.labourTax / 2)}</td></tr>
+                <tr><th>SGST @ {t.pct / 2}%</th><td className="r">{money(t.partsTax / 2)}</td><td className="r">{money(t.labourTax / 2)}</td></tr>
+              </>
+            )}
+            {t.pct > 0 && t.inter && (
+              <tr><th>IGST @ {t.pct}%</th><td className="r">{money(t.partsTax)}</td><td className="r">{money(t.labourTax)}</td></tr>
+            )}
+            {t.insCharge > 0 && <tr><th>Insurance charge 2%</th><td className="r" colSpan="2">{money(t.insCharge)}</td></tr>}
             <tr><th>Sub Total Amount</th><td className="r">{money(t.partsTotal)}</td><td className="r">{money(t.labourTotal)}</td></tr>
             <tr className="tot"><th>Net Bill Amount (Rounded)</th><td className="r" colSpan="2">{money(t.net)}</td></tr>
+            {isInv && t.net > 0 && (
+              <>
+                <tr><th>Amount Paid</th><td className="r" colSpan="2">{money(paidOf(job))}</td></tr>
+                <tr><th>Balance Due</th><td className="r" colSpan="2"><b>{money(Math.max(0, t.net - paidOf(job)))}</b></td></tr>
+              </>
+            )}
           </tbody>
         </table>
       </div>
       <div className="words">{amountInWords(t.net)}</div>
       {!isInv && <p className="fine">I certify that work has been done to my satisfaction and that I have taken delivery of the vehicle.</p>}
+      <Terms shop={shop} />
       <Sign left="Customer Sign" right="Authorised Sign" />
     </div>
   )

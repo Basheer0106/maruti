@@ -1,29 +1,22 @@
 import { useEffect, useMemo, useState } from 'react'
 import { DOCS } from './docs/Docs.jsx'
-import { buildDemoJobs } from './demo.js'
 import {
-  ACCESSORIES, DEFAULT_SETTINGS, SERVICE_TYPES, STATUSES,
-  calcBill, calcEstimate, fmtDate, money, newJob, normalizeJob, useLocalStorage,
+  ACCESSORIES, DEFAULT_SETTINGS, DEFAULT_TERMS, JOB_TYPES, PAY_MODES, SERVICE_TYPES, STATUSES,
+  billNet, calcBill, calcEstimate, dueOf, fmtDate, money, newJob, normalizeJob, num, paidOf, payStatus, stockMap, todayStr, uid, useLocalStorage,
 } from './utils.js'
+import { buildDemo, OLD_DEMO_PHONES } from './demo.js'
+import { PERMS, seedUsers, seedStaff } from './auth.js'
+import { SHOW_APP, SHOW_LANDING, SITE_URL, IS_LOCAL, waLink } from './config.js'
+import Landing from './Landing.jsx'
+import { F } from './ui.jsx'
+import Login from './Login.jsx'
+import Inventory, { PurchaseModal, applyPurchase } from './Inventory.jsx'
+import Expenses from './Expenses.jsx'
+import Reports from './Reports.jsx'
+import Enquiries from './Enquiries.jsx'
+import UsersPage, { ChangePassword } from './Users.jsx'
 
 /* ---------- small form helpers ---------- */
-function F({ label, value, onChange, type = 'text', span, options, placeholder }) {
-  return (
-    <label className={'f' + (span ? ' span' + span : '')}>
-      <span>{label}</span>
-      {options ? (
-        <select value={value ?? ''} onChange={(e) => onChange(e.target.value)}>
-          {options.map((o) => <option key={o}>{o}</option>)}
-        </select>
-      ) : type === 'area' ? (
-        <textarea rows={3} value={value ?? ''} onChange={(e) => onChange(e.target.value)} placeholder={placeholder} />
-      ) : (
-        <input type={type} value={value ?? ''} onChange={(e) => onChange(e.target.value)} placeholder={placeholder} />
-      )}
-    </label>
-  )
-}
-
 function Section({ title, children, right }) {
   return (
     <section className="card">
@@ -57,6 +50,7 @@ function RowsEditor({ rows, cols, onChange, blank, min = 0 }) {
                     inputMode={c.num ? 'decimal' : undefined}
                     onChange={(e) => set(i, c.k, e.target.value)}
                     className={c.num ? 'num' : ''}
+                    list={c.list}
                   />
                 </td>
               ))}
@@ -74,12 +68,211 @@ function RowsEditor({ rows, cols, onChange, blank, min = 0 }) {
   )
 }
 
+/* ---------- Payments (UPI / cash, partial payments) ---------- */
+function PayTag({ j }) {
+  const st = payStatus(j)
+  const cls = { Paid: 'Ready', Partial: 'Inprogress', Unpaid: 'Open', 'No bill': 'Delivered' }[st]
+  return <span className={'tag ' + cls}>{st}{st === 'Partial' ? ' · ' + money(dueOf(j)).replace('.00', '') + ' due' : ''}</span>
+}
+
+function PaymentsCard({ job, setJob, canPay }) {
+  const net = billNet(job)
+  const paid = paidOf(job)
+  const due = Math.max(0, net - paid)
+  const today = todayStr()
+  const [p, setP] = useState({ date: today, mode: 'Cash', amount: '', ref: '' })
+  const amt = num(p.amount)
+  const ok = amt > 0 && amt <= due + 0.5 && p.date && p.date <= today
+  const add = () => {
+    setJob((j) => ({ ...j, payments: [...(j.payments || []), { id: uid(), date: p.date, mode: p.mode, amount: String(amt), ref: p.ref }] }))
+    setP({ ...p, amount: '', ref: '' })
+  }
+  return (
+    <section className="card pay-card">
+      <div className="card-h"><h3>Payments</h3><PayTag j={job} /></div>
+      <div className="pay-sum">
+        <div><span>Net bill</span><b>₹{money(net)}</b></div>
+        <div><span>Paid</span><b className="okc">₹{money(paid)}</b></div>
+        <div><span>Balance due</span><b className={due ? 'badc' : 'okc'}>₹{money(due)}</b></div>
+      </div>
+      {!net && <p className="hint">Add parts / labour first. Payments can be recorded once the bill has an amount.</p>}
+      {canPay && net > 0 && due > 0 && (
+        <div className="fgrid pay-form">
+          <F label="Date" type="date" max={today} value={p.date} onChange={(v) => setP({ ...p, date: v })} />
+          <F label="Mode" value={p.mode} onChange={(v) => setP({ ...p, mode: v })} options={PAY_MODES} />
+          <label className="f"><span>Amount (₹)</span>
+            <div className="inline">
+              <input inputMode="decimal" value={p.amount} onChange={(e) => setP({ ...p, amount: e.target.value })} placeholder={'max ' + money(due)} />
+              <button type="button" className="btn small" onClick={() => setP({ ...p, amount: String(due) })}>Full</button>
+            </div>
+          </label>
+          <F label={p.mode === 'UPI' ? 'UPI transaction ref' : 'Note'} span={2} value={p.ref} onChange={(v) => setP({ ...p, ref: v })} />
+          <div className="f"><span>&nbsp;</span><button className="btn primary" disabled={!ok} onClick={add}>Add payment</button></div>
+        </div>
+      )}
+      {amt > due + 0.5 && <p className="hint" style={{ color: '#b3141c' }}>Amount is more than the balance due.</p>}
+      {(job.payments || []).length > 0 && (
+        <table className="pay-list">
+          <thead><tr><th>Date</th><th>Mode</th><th>Reference</th><th className="r">Amount</th><th></th></tr></thead>
+          <tbody>
+            {job.payments.map((x) => (
+              <tr key={x.id}>
+                <td>{fmtDate(x.date)}</td><td>{x.mode}</td><td>{x.ref}</td><td className="r">{money(num(x.amount))}</td>
+                <td>{canPay && <button className="x" title="Remove payment" onClick={() => window.confirm('Remove this payment?') && setJob((j) => ({ ...j, payments: j.payments.filter((y) => y.id !== x.id) }))}>×</button>}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </section>
+  )
+}
+
+function PayModal({ job, canPay, onAdd, onRemove, onClose, onOpenInvoice }) {
+  const net = billNet(job)
+  const paid = paidOf(job)
+  const due = Math.max(0, net - paid)
+  const today = todayStr()
+  const [p, setP] = useState({ date: today, mode: 'Cash', amount: '', ref: '' })
+  const amt = num(p.amount)
+  const ok = amt > 0 && amt <= due + 0.5 && p.date && p.date <= today
+  const pct = net ? Math.min(100, Math.round((paid / net) * 100)) : 0
+  return (
+    <div className="modal-bg" onClick={onClose}>
+      <div className="modal" style={{ width: 'min(620px,100%)' }} onClick={(e) => e.stopPropagation()}>
+        <h3>Payments – {cname(job)} <span className="sub">{job.vehicle.no} · {job.vehicle.service}</span></h3>
+        {!net ? (
+          <>
+            <p className="hint">There is no amount for this job yet. Enter the parts / labour in the Invoice (or the Estimate) first, then record payments here.</p>
+            <div className="modal-actions"><div className="spacer" /><button className="btn" onClick={onClose}>Close</button><button className="btn primary" onClick={onOpenInvoice}>Open invoice</button></div>
+          </>
+        ) : (
+          <>
+            <div className="pay-sum">
+              <div><span>Total amount</span><b>₹{money(net)}</b></div>
+              <div><span>Paid so far</span><b className="okc">₹{money(paid)}</b></div>
+              <div><span>Still to pay</span><b className={due ? 'badc' : 'okc'}>₹{money(due)}</b></div>
+            </div>
+            <div className="pay-bar"><i style={{ width: pct + '%' }} /></div>
+            <div className="hint" style={{ margin: '4px 0 10px' }}>{pct}% paid · <PayTag j={job} /></div>
+            {canPay && due > 0 && (
+              <div className="fgrid pay-form">
+                <F label="Date" type="date" max={today} value={p.date} onChange={(v) => setP({ ...p, date: v })} />
+                <F label="Paid by" value={p.mode} onChange={(v) => setP({ ...p, mode: v })} options={PAY_MODES} />
+                <label className="f"><span>Amount received (₹)</span>
+                  <div className="inline">
+                    <input inputMode="decimal" autoFocus value={p.amount} onChange={(e) => setP({ ...p, amount: e.target.value })} placeholder={'up to ' + money(due)} />
+                    <button type="button" className="btn small" onClick={() => setP({ ...p, amount: String(due) })}>Remaining</button>
+                  </div>
+                </label>
+                <F label={p.mode === 'UPI' ? 'UPI transaction ref' : 'Note'} span={3} value={p.ref} onChange={(v) => setP({ ...p, ref: v })} />
+              </div>
+            )}
+            {amt > due + 0.5 && <p className="hint" style={{ color: '#b3141c' }}>That is more than the remaining ₹{money(due)}.</p>}
+            {amt > 0 && amt <= due + 0.5 && <p className="hint">After this payment: paid ₹{money(paid + amt)}, remaining ₹{money(Math.max(0, due - amt))}.</p>}
+            {(job.payments || []).length > 0 && (
+              <table className="pay-list">
+                <thead><tr><th>#</th><th>Date</th><th>Mode</th><th>Reference</th><th className="r">Amount</th><th></th></tr></thead>
+                <tbody>
+                  {job.payments.map((x, i) => (
+                    <tr key={x.id}><td>{i + 1}</td><td>{fmtDate(x.date)}</td><td>{x.mode}</td><td>{x.ref}</td><td className="r">{money(num(x.amount))}</td>
+                      <td>{canPay && <button className="x" title="Remove payment" onClick={() => window.confirm('Remove this payment?') && onRemove(x.id)}>×</button>}</td></tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+            <div className="modal-actions">
+              <div className="spacer" />
+              <button className="btn" onClick={onClose}>Close</button>
+              {canPay && due > 0 && <button className="btn primary" disabled={!ok} onClick={() => { onAdd({ id: uid(), date: p.date, mode: p.mode, amount: String(amt), ref: p.ref }); setP({ ...p, amount: '', ref: '' }) }}>Add payment</button>}
+            </div>
+          </>
+        )}
+      </div>
+    </div>
+  )
+}
+
+/* ---------- Inventory search on the invoice + stock-shortage pop-up ---------- */
+const availChip = (n, unit) => (
+  <span className={'stock ' + (n > 0 ? 'okk' : n === 0 ? 'low' : 'out')}>{n > 0 ? `Avail · ${n} ${unit === 'Nos' ? 'pcs' : unit}` : n === 0 ? '0 · Out' : `${n} · Short`}</span>
+)
+
+function InvPicker({ inv, stock, onAdd }) {
+  const [q, setQ] = useState('')
+  const s = q.trim().toLowerCase()
+  const list = s ? inv.items.filter((i) => [i.name, i.code, i.partNo, i.hsn].join(' ').toLowerCase().includes(s)).slice(0, 8) : []
+  return (
+    <div className="picker">
+      <label className="f"><span>Search inventory – type the part name (e.g. tyre) or item no</span>
+        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Type to search items in stock…" />
+      </label>
+      {s && (
+        <div className="pick-list">
+          {list.map((i) => (
+            <div className="pick-row" key={i.id}>
+              <div className="pk-name"><b>{i.name}</b><span className="sub">{i.code}{i.partNo ? ' · ' + i.partNo : ''}</span></div>
+              {availChip(stock[i.id]?.stock ?? 0, i.unit)}
+              <div className="pk-price">₹{money(num(i.sellPrice))}</div>
+              <button className="btn small primary" onClick={() => { onAdd(i); setQ('') }}>Add</button>
+            </div>
+          ))}
+          {!list.length && <div className="hint" style={{ padding: 10 }}>No item matches “{q}”. Add it in Inventory first.</div>}
+        </div>
+      )}
+    </div>
+  )
+}
+
+function ShortageModal({ info, onOk, onAddStock, onClose }) {
+  return (
+    <div className="modal-bg" onClick={onClose}>
+      <div className="modal" style={{ width: 'min(520px,100%)' }} onClick={(e) => e.stopPropagation()}>
+        <h3>Not enough stock</h3>
+        {info.lines.map((l) => (
+          <p key={l.id} className="short-line">
+            <b>{l.name}</b> – only <b>{l.available}</b> available{l.need ? `, this bill needs ${l.need}` : ''}.<br />
+            If you continue, the inventory will go to <b className="badc">{l.after}</b>.
+          </p>
+        ))}
+        <p>Is this OK? Press <b>OK</b> to continue anyway, or <b>Add stock</b> to enter a new purchase first.</p>
+        <div className="modal-actions">
+          <button className="btn" onClick={onClose}>Cancel</button>
+          <div className="spacer" />
+          <button className="btn" onClick={() => onAddStock(info.lines[0].id)}>+ Add stock</button>
+          <button className="btn primary" onClick={onOk}>OK, continue</button>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+const waNumber = (phone) => '91' + String(phone || '').replace(/\D/g, '').slice(-10)
+function waText(job, shop, page) {
+  const c = job.customer
+  const net = billNet(job)
+  const name = [c.title, c.name].filter(Boolean).join(' ')
+  if (page === 'invoice' && net) {
+    const due = dueOf(job)
+    return `Hello ${name}, thank you for choosing ${shop.shopName}.\nInvoice ${job.bill.invoiceNo} for ${job.vehicle.no}: Amount Rs ${money(net)}, Paid Rs ${money(paidOf(job))}, Balance Rs ${money(due)}.\nFor queries call ${shop.phone}.`
+  }
+  if (page === 'estimate') return `Hello ${name}, estimate ${job.estimate.no} for ${job.vehicle.no} from ${shop.shopName}: Rs ${money(calcEstimate(job.estimate).net)}.\nPlease confirm to start the work.`
+  return `Hello ${name}, update on your vehicle ${job.vehicle.no} from ${shop.shopName}: status is ${job.status}.\nFor queries call ${shop.phone}.`
+}
+
 /* ---------- Editor ---------- */
 const TABS = ['Customer & Vehicle', 'Inventory Slip', 'Estimate', 'Job Card', 'Bill Items (Proforma / Invoice)']
 const TAB_DOC = ['slip', 'slip', 'estimate', 'jobcard', 'invoice']
 
-function Editor({ job, setJob, shop, onBack, backLabel, onPrint, page, jobs, onSwitch, onGo }) {
+function Editor({ job, setJob, shop, onBack, backLabel, onPrint, page, jobs, onSwitch, onGo, inv, stock, canPay, users, onAddStock }) {
+  const [short, setShort] = useState(null)
   const doc = page
+  const linkItems = (rows) => rows.map((r) => {
+    const it = inv.items.find((i) => i.name.toLowerCase() === String(r.desc || '').trim().toLowerCase())
+    if (it && r.itemId !== it.id) return { ...r, itemId: it.id, hsn: r.hsn || it.hsn, rate: r.rate || it.sellPrice }
+    if (!it && r.itemId) return { ...r, itemId: '' }
+    return r
+  })
   const idx = DOCS.findIndex((d) => d.key === page)
   const prev = DOCS[idx - 1], next = DOCS[idx + 1]
   const onName = (x) => {
@@ -97,11 +290,32 @@ function Editor({ job, setJob, shop, onBack, backLabel, onPrint, page, jobs, onS
     })
   const { customer: c, vehicle: v, slip, estimate: e, jobcard: jc, bill: b } = job
   const DocC = DOCS.find((d) => d.key === doc).C
+  const addItem = (it) => {
+    const cur = stock[it.id]?.stock ?? 0
+    const proceed = () => {
+      const rows = [...b.parts]
+      const at = rows.findIndex((r) => r.itemId === it.id)
+      if (at >= 0) rows[at] = { ...rows[at], qty: String(num(rows[at].qty) + 1) }
+      else {
+        const free = rows.findIndex((r) => !r.desc && !r.rate && !r.qty)
+        const row = { desc: it.name, hsn: it.hsn || '', qty: '1', rate: String(it.sellPrice || ''), itemId: it.id }
+        if (free >= 0) rows[free] = row; else rows.push(row)
+      }
+      upd(['bill', 'parts'])(rows)
+      setShort(null)
+    }
+    if (cur - 1 < 0) setShort({ lines: [{ id: it.id, name: it.name, available: cur, after: cur - 1 }], proceed })
+    else proceed()
+  }
+  const tryPrint = (mode) => onPrint(mode)
   const est = calcEstimate(e)
   const bill = calcBill(b)
 
   return (
     <div className="editor">
+      <datalist id="job-types">{JOB_TYPES.map((t) => <option key={t} value={t} />)}</datalist>
+      <datalist id="inv-items">{inv.items.map((i) => <option key={i.id} value={i.name}>{i.partNo}</option>)}</datalist>
+      {short && <ShortageModal info={short} onClose={() => setShort(null)} onOk={short.proceed} onAddStock={(id) => { setShort(null); onAddStock(id) }} />}
       <div className="ed-left">
         <div className="topbar">
           <button className="btn" onClick={onBack}>← {backLabel}</button>
@@ -125,7 +339,7 @@ function Editor({ job, setJob, shop, onBack, backLabel, onPrint, page, jobs, onS
               <F label="Mobile No" value={c.phone} onChange={upd(['customer', 'phone'])} />
               <F label="Address" span={3} type="area" value={c.address} onChange={upd(['customer', 'address'])} />
               <F label="Pincode" value={c.pincode} onChange={upd(['customer', 'pincode'])} />
-              <F label="State & Code" value={c.state} onChange={upd(['customer', 'state'])} />
+              <F label="State & Code (other state = IGST)" value={c.state} onChange={upd(['customer', 'state'])} />
               <F label="Email" value={c.email} onChange={upd(['customer', 'email'])} />
               <F label="Customer GSTIN" value={c.gstin} onChange={upd(['customer', 'gstin'])} />
             </Section>
@@ -159,7 +373,7 @@ function Editor({ job, setJob, shop, onBack, backLabel, onPrint, page, jobs, onS
             </section>
             <section className="card">
               <div className="card-h"><h3>Customer voice / demand repair</h3></div>
-              <RowsEditor rows={slip.voice.map((t) => ({ t }))} cols={[{ k: 't', label: 'Complaint / work requested' }]}
+              <RowsEditor rows={slip.voice.map((t) => ({ t }))} cols={[{ k: 't', label: 'Complaint / work requested (pick from list or type)', list: 'job-types' }]}
                 onChange={(r) => upd(['slip', 'voice'])(r.map((x) => x.t))} blank={() => ({ t: '' })} />
             </section>
             <section className="card">
@@ -216,6 +430,13 @@ function Editor({ job, setJob, shop, onBack, backLabel, onPrint, page, jobs, onS
               <F label="INS" value={b.ins} onChange={upd(['bill', 'ins'])} />
               <F label="Insurance email" value={b.insEmail} onChange={upd(['bill', 'insEmail'])} />
               <F label="PAN card" value={b.pan} onChange={upd(['bill', 'pan'])} />
+              <F label="Billed by (staff)" value={job.soldBy} onChange={(v) => setJob((j) => ({ ...j, soldBy: v, soldById: (users.find((u) => u.name === v) || {}).id || '' }))} options={['', ...users.filter((u) => u.active).map((u) => u.name)]} />
+              <label className="f span2 chk"><span>Price type</span>
+                <div className="chk-row"><input type="checkbox" checked={!!b.gstInclusive} onChange={(ev) => upd(['bill', 'gstInclusive'])(ev.target.checked)} /> Prices I type already include GST (GST is taken out of them)</div>
+              </label>
+              <label className="f span3 chk"><span>Insurance vehicle</span>
+                <div className="chk-row"><input type="checkbox" checked={!!b.isInsurance} onChange={(ev) => upd(['bill', 'isInsurance'])(ev.target.checked)} /> Add 2% extra charge for insurance vehicles</div>
+              </label>
               <F label="Discount on parts" value={b.discountParts} onChange={upd(['bill', 'discountParts'])} />
               <F label="Discount on labour" value={b.discountLabour} onChange={upd(['bill', 'discountLabour'])} />
               <F label="Remarks / Note" span={3} type="area" value={b.remarks} onChange={upd(['bill', 'remarks'])} />
@@ -223,12 +444,17 @@ function Editor({ job, setJob, shop, onBack, backLabel, onPrint, page, jobs, onS
             <section className="card">
               <div className="card-h">
                 <h3>Parts</h3>
-                <button className="btn small" onClick={() => upd(['bill', 'parts'])([...b.parts.filter((p) => p.desc), ...e.items.filter((i) => i.name).map((i) => ({ desc: i.name, hsn: '', qty: i.qty || '1', rate: i.price }))])}>
+                <button className="btn small" onClick={() => upd(['bill', 'parts'])(linkItems([...b.parts.filter((p) => p.desc), ...e.items.filter((i) => i.name).map((i) => ({ desc: i.name, hsn: '', qty: i.qty || '1', rate: i.price, itemId: '' }))]))}>
                   Copy from estimate
                 </button>
               </div>
-              <RowsEditor rows={b.parts} onChange={upd(['bill', 'parts'])} blank={() => ({ desc: '', hsn: '', qty: '', rate: '' })}
-                cols={[{ k: 'desc', label: 'Description & part no' }, { k: 'hsn', label: 'HSN/SAC', w: 90 }, { k: 'qty', label: 'Qty', w: 56, num: true }, { k: 'rate', label: 'Rate', w: 90, num: true }]} />
+              <InvPicker inv={inv} stock={stock} onAdd={addItem} />
+              <RowsEditor rows={b.parts} onChange={(rows) => upd(['bill', 'parts'])(linkItems(rows))} blank={() => ({ desc: '', hsn: '', qty: '', rate: '', itemId: '' })}
+                cols={[{ k: 'desc', label: 'Description & part no (pick from inventory)', list: 'inv-items' }, { k: 'hsn', label: 'HSN/SAC', w: 90 }, { k: 'qty', label: 'Qty', w: 56, num: true }, { k: 'rate', label: 'Rate', w: 90, num: true }]} />
+              <div className="hint">Parts picked from inventory reduce stock automatically.</div>
+              {b.parts.filter((r) => r.itemId && (stock[r.itemId]?.stock ?? 0) < 0).map((r, k) => (
+                <div key={k} className="warn-line">Stock warning: {r.desc} – only {(stock[r.itemId].stock + num(r.qty))} in stock, bill needs {r.qty}.</div>
+              ))}
             </section>
             <section className="card">
               <div className="card-h"><h3>Labour</h3></div>
@@ -236,6 +462,7 @@ function Editor({ job, setJob, shop, onBack, backLabel, onPrint, page, jobs, onS
                 cols={[{ k: 'desc', label: 'Description' }, { k: 'hsn', label: 'HSN/SAC', w: 90 }, { k: 'amount', label: 'Labour charges', w: 110, num: true }]} />
               <div className="totals">Parts ₹{money(bill.partsTotal)} · Labour ₹{money(bill.labourTotal)} · <b>Net bill ₹{money(bill.net)}</b></div>
             </section>
+            {page === 'invoice' && <PaymentsCard job={job} setJob={setJob} canPay={canPay} />}
           </>
         )}
         <div className="stepper">
@@ -246,8 +473,9 @@ function Editor({ job, setJob, shop, onBack, backLabel, onPrint, page, jobs, onS
 
       <div className="ed-right">
         <div className="pv-actions">
-          <button className="btn primary" onClick={() => onPrint(doc)}>Print this sheet (A4)</button>
-          <button className="btn" onClick={() => onPrint('all')}>Print all 5</button>
+          <button className="btn primary" onClick={() => tryPrint(doc)}>Print this sheet (A4)</button>
+          <button className="btn" onClick={() => tryPrint('all')}>Print all 5</button>
+          <a className="btn wa-btn" target="_blank" rel="noreferrer" href={waLink(waText(job, shop, page), waNumber(job.customer.phone))}>Send on WhatsApp</a>
           <span className="saved">Saved automatically</span>
         </div>
         <div className="pv-scroll">
@@ -259,7 +487,7 @@ function Editor({ job, setJob, shop, onBack, backLabel, onPrint, page, jobs, onS
 }
 
 /* ---------- Customers list ---------- */
-function Customers({ jobs, onOpen, onNew, onNewVisit, onDelete, onStatus }) {
+function Customers({ jobs, onOpen, onNew, onNewVisit, onDelete, onStatus, onPay }) {
   const [q, setQ] = useState('')
   const [st, setSt] = useState('All')
   const list = useMemo(() => {
@@ -298,7 +526,7 @@ function Customers({ jobs, onOpen, onNew, onNewVisit, onDelete, onStatus }) {
           <thead>
             <tr>
               <th>Date</th><th>Customer</th><th>Phone</th><th>Vehicle No</th><th>Make &amp; Model</th>
-              <th>Service</th><th>JC No</th><th>Net bill</th><th>Status</th><th></th>
+              <th>Service</th><th>JC No</th><th className="r">Amount</th><th className="r">Paid</th><th className="r">Balance</th><th>Status</th><th></th>
             </tr>
           </thead>
           <tbody>
@@ -312,16 +540,19 @@ function Customers({ jobs, onOpen, onNew, onNewVisit, onDelete, onStatus }) {
                 <td>{j.vehicle.service}</td>
                 <td>{j.jobcard.no}</td>
                 <td className="r">{money(calcBill(j.bill).net || calcEstimate(j.estimate).net, true)}</td>
+                <td className="r okc">{paidOf(j) ? money(paidOf(j)) : <span className="sub">—</span>}</td>
+                <td className="r">{billNet(j) ? <b className={dueOf(j) ? 'badc' : 'okc'}>{money(dueOf(j))}</b> : <span className="sub">—</span>}</td>
                 <td><select className={'tag-sel ' + j.status.replace(/\s/g, '')} value={j.status} onChange={(e) => onStatus(j.id, e.target.value)}>{STATUSES.map((x) => <option key={x}>{x}</option>)}</select></td>
                 <td className="acts">
                   <button className="btn small primary" onClick={() => onOpen(j.id)}>Open / Print</button>
+                  <button className="btn small" onClick={() => onPay(j.id)}>Payment</button>
                   <button className="btn small" title="Same customer & vehicle, new job card" onClick={() => onNewVisit(j)}>New visit</button>
                   <button className="btn small danger" onClick={() => onDelete(j)}>Delete</button>
                 </td>
               </tr>
             ))}
             {!list.length && (
-              <tr><td colSpan="10" className="empty">{jobs.length ? 'No jobs match your search.' : 'No customers yet. Click “+ New customer / job” to start, or load demo data in Settings.'}</td></tr>
+              <tr><td colSpan="12" className="empty">{jobs.length ? 'No jobs match your search.' : 'No customers yet. Click “+ New customer / job” to start, or load demo data in Settings.'}</td></tr>
             )}
           </tbody>
         </table>
@@ -331,11 +562,11 @@ function Customers({ jobs, onOpen, onNew, onNewVisit, onDelete, onStatus }) {
 }
 
 /* ---------- Settings ---------- */
-function Settings({ shop, setShop, jobs, setJobs, toast }) {
+function Settings({ shop, setShop, jobs, setJobs, inv, setInv, expenses, setExpenses, toast, onLoadDemo }) {
   const set = (k) => (v) => setShop({ ...shop, [k]: v })
   const setC = (k) => (v) => setShop({ ...shop, counters: { ...shop.counters, [k]: Number(v) || 0 } })
   const exportData = () => {
-    const blob = new Blob([JSON.stringify({ shop, jobs }, null, 2)], { type: 'application/json' })
+    const blob = new Blob([JSON.stringify({ shop, jobs, inventory: inv, expenses }, null, 2)], { type: 'application/json' })
     const a = document.createElement('a')
     a.href = URL.createObjectURL(blob)
     a.download = `maruthi-motors-backup-${new Date().toISOString().slice(0, 10)}.json`
@@ -350,6 +581,8 @@ function Settings({ shop, setShop, jobs, setJobs, toast }) {
         if (window.confirm(`Replace current data with ${d.jobs.length} records from backup?`)) {
           setJobs(d.jobs.map((j) => normalizeJob(j, shop)))
           if (d.shop) setShop({ ...DEFAULT_SETTINGS, ...d.shop })
+          if (d.inventory && Array.isArray(d.inventory.items)) setInv({ items: d.inventory.items, purchases: d.inventory.purchases || [] })
+          if (Array.isArray(d.expenses)) setExpenses(d.expenses)
         }
       } catch { alert('Not a valid backup file.') }
     }
@@ -366,6 +599,12 @@ function Settings({ shop, setShop, jobs, setJobs, toast }) {
         <F label="Email" value={shop.email} onChange={set('email')} />
         <F label="Shop GSTIN" value={shop.gstin} onChange={set('gstin')} />
       </Section>
+      <div className="terms-ta">
+        <Section title="Terms & conditions (printed on every document, one per line)">
+          <F label="Terms" span={3} type="area" value={shop.terms ?? DEFAULT_TERMS} onChange={set('terms')} />
+          <div className="span3"><button className="btn small" onClick={() => set('terms')(DEFAULT_TERMS)}>Reset to default terms</button></div>
+        </Section>
+      </div>
       <Section title="Next numbers (auto-used for the next new job)">
         <F label="Estimate no. counter" value={shop.counters.es} onChange={setC('es')} />
         <F label="Job card no. counter" value={shop.counters.jc} onChange={setC('jc')} />
@@ -373,7 +612,7 @@ function Settings({ shop, setShop, jobs, setJobs, toast }) {
       </Section>
       <Section title="Demo data">
         <div className="span3 row-gap">
-          <button className="btn" onClick={() => { const d = buildDemoJobs(shop); const have = new Set(jobs.map((j) => j.customer.phone)); const add = d.jobs.filter((j) => !have.has(j.customer.phone)); setJobs([...add, ...jobs]); setShop({ ...shop, counters: d.counters }); toast(add.length ? add.length + ' demo customers added' : 'Demo customers already loaded') }}>Load demo customers</button>
+          <button className="btn" onClick={onLoadDemo}>Load demo customers</button>
           <button className="btn danger" onClick={() => window.confirm('Delete ALL customers and jobs? Download a backup first if needed.') && (setJobs([]), toast('All records deleted'))}>Delete all records</button>
           <span className="hint">Demo data is only for trying the app out.</span>
         </div>
@@ -402,7 +641,7 @@ function CustomerForm({ value, onChange }) {
       <F label="Email" span={2} value={c.email} onChange={u('email')} />
       <F label="Address" span={3} type="area" value={c.address} onChange={u('address')} />
       <F label="Pincode" value={c.pincode} onChange={u('pincode')} />
-      <F label="State & Code" value={c.state} onChange={u('state')} />
+      <F label="State & Code (other state = IGST)" value={c.state} onChange={u('state')} />
       <F label="GSTIN" value={c.gstin} onChange={u('gstin')} />
     </>
   )
@@ -477,6 +716,8 @@ function groupCustomers(jobs) {
     ...g,
     vehicles: new Set(g.jobs.map((j) => j.vehicle.no).filter(Boolean)).size,
     billed: g.jobs.reduce((t, j) => t + netOf(j), 0),
+    paid: g.jobs.reduce((t, j) => t + paidOf(j), 0),
+    due: g.jobs.reduce((t, j) => t + dueOf(j), 0),
     last: g.jobs.map((j) => j.createdAt).sort().pop(),
   }))
 }
@@ -486,7 +727,7 @@ function Dashboard({ jobs, go, onNewJob }) {
   const counts = STATUSES.reduce((a, s) => ({ ...a, [s]: jobs.filter((j) => j.status === s).length }), {})
   const groups = groupCustomers(jobs)
   const revenue = jobs.reduce((t, j) => t + calcBill(j.bill).net, 0)
-  const pending = jobs.filter((j) => j.status !== 'Delivered').reduce((t, j) => t + netOf(j), 0)
+  const due = jobs.reduce((t, j) => t + dueOf(j), 0)
   const months = Array.from({ length: 6 }, (_, i) => {
     const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - (5 - i))
     return { key: d.getFullYear() * 12 + d.getMonth(), label: d.toLocaleString('en', { month: 'short' }), total: 0, n: 0 }
@@ -518,7 +759,7 @@ function Dashboard({ jobs, go, onNewJob }) {
         <div className="stat warn" onClick={() => go('jobs')}><b>{counts['Open'] + counts['In progress']}</b><span>Work in progress</span></div>
         <div className="stat ok" onClick={() => go('jobs')}><b>{counts['Ready']}</b><span>Ready for delivery</span></div>
         <div className="stat" onClick={() => go('invoices')}><b>{inr(revenue)}</b><span>Invoiced</span></div>
-        <div className="stat warn" onClick={() => go('jobs')}><b>{inr(pending)}</b><span>Yet to deliver</span></div>
+        <div className="stat bad" onClick={() => go('invoices')}><b>{inr(due)}</b><span>Payments pending</span></div>
       </div>
 
       <div className="dash-grid">
@@ -615,7 +856,7 @@ function NewJobModal({ jobs, onPick, onNewCustomer, onCancel, title }) {
 }
 
 /* ---------- Document list page (one per document type, all customers) ---------- */
-function DocList({ kind, jobs, go, onPrint, onNew, onDelete }) {
+function DocList({ kind, jobs, go, onPrint, onNew, onDelete, onPay }) {
   const m = DOC_META[kind]
   const [q, setQ] = useState('')
   const [st, setSt] = useState('All')
@@ -650,7 +891,7 @@ function DocList({ kind, jobs, go, onPrint, onNew, onDelete }) {
       <div className="card tbl">
         <table>
           <thead>
-            <tr><th>{m.single} no</th><th>Date</th><th>Customer</th><th>Vehicle</th><th>Service</th><th className="r">Amount</th><th>Status</th><th></th></tr>
+            <tr><th>{m.single} no</th><th>Date</th><th>Customer</th><th>Vehicle</th><th>Service</th><th className="r">Amount</th><th>Status</th>{m === DOC_META.invoice && <><th className="r">Paid</th><th className="r">Balance</th><th>Payment</th></>}<th></th></tr>
           </thead>
           <tbody>
             {rows.map((j) => (
@@ -662,14 +903,16 @@ function DocList({ kind, jobs, go, onPrint, onNew, onDelete }) {
                 <td>{j.vehicle.service}</td>
                 <td className="r">{m.amount(j) ? money(m.amount(j)) : <span className="sub">—</span>}</td>
                 <td><StatusTag s={j.status} /></td>
+                {m === DOC_META.invoice && <><td className="r okc">{paidOf(j) ? money(paidOf(j)) : <span className="sub">—</span>}</td><td className="r">{billNet(j) ? <b className={dueOf(j) ? 'badc' : 'okc'}>{money(dueOf(j))}</b> : <span className="sub">—</span>}</td><td><PayTag j={j} /></td></>}
                 <td className="acts" onClick={(e) => e.stopPropagation()}>
                   <button className="btn small primary" onClick={() => go(m.route, j.id)}>Open</button>
+                  {m === DOC_META.invoice && <button className="btn small" onClick={() => onPay(j.id)}>Payment</button>}
                   <button className="btn small" onClick={() => onPrint(j.id, kind)}>Print</button>
                   <button className="btn small danger" onClick={() => onDelete(j)}>Delete</button>
                 </td>
               </tr>
             ))}
-            {!rows.length && <tr><td colSpan="8" className="empty">{jobs.length ? 'Nothing matches your filter.' : `No ${m.plural.toLowerCase()} yet. Click “+ New ${m.single}”.`}</td></tr>}
+            {!rows.length && <tr><td colSpan="11" className="empty">{jobs.length ? 'Nothing matches your filter.' : `No ${m.plural.toLowerCase()} yet. Click “+ New ${m.single}”.`}</td></tr>}
           </tbody>
         </table>
       </div>
@@ -696,7 +939,7 @@ function CustomersPage({ jobs, go, onAdd }) {
       </div>
       <div className="card tbl">
         <table>
-          <thead><tr><th>Customer</th><th>Mobile</th><th>Email</th><th>Address</th><th>Pincode</th><th>Vehicles</th><th>Visits</th><th className="r">Total billed</th><th>Last visit</th></tr></thead>
+          <thead><tr><th>Customer</th><th>Mobile</th><th>Email</th><th>Address</th><th>Pincode</th><th>Vehicles</th><th>Visits</th><th className="r">Total billed</th><th className="r">Paid</th><th className="r">Balance</th><th>Last visit</th></tr></thead>
           <tbody>
             {list.map((g) => {
               const c = g.rep.customer
@@ -710,11 +953,13 @@ function CustomersPage({ jobs, go, onAdd }) {
                   <td>{g.vehicles}</td>
                   <td>{g.jobs.length}</td>
                   <td className="r">{money(g.billed, true)}</td>
+                  <td className="r okc">{g.paid ? money(g.paid) : <span className="sub">—</span>}</td>
+                  <td className="r">{g.billed ? <b className={g.due ? 'badc' : 'okc'}>{money(g.due)}</b> : <span className="sub">—</span>}</td>
                   <td className="nw">{fmtDate(g.last)}</td>
                 </tr>
               )
             })}
-            {!list.length && <tr><td colSpan="9" className="empty">{jobs.length ? 'No customers match your search.' : 'No customers yet – click “+ Add customer”, or load sample customers from Settings → Demo data.'}</td></tr>}
+            {!list.length && <tr><td colSpan="11" className="empty">{jobs.length ? 'No customers match your search.' : 'No customers yet – click “+ Add customer”, or load sample customers from Settings → Demo data.'}</td></tr>}
           </tbody>
         </table>
       </div>
@@ -724,7 +969,7 @@ function CustomersPage({ jobs, go, onAdd }) {
 }
 
 /* ---------- Customer profile: everything related to ONE customer ---------- */
-function CustomerDetail({ jobs, repId, go, onUpdate, onNewJob, onPrint, onDeleteCustomer, onDeleteJob }) {
+function CustomerDetail({ jobs, repId, go, onUpdate, onNewJob, onPrint, onDeleteCustomer, onDeleteJob, onPay }) {
   const rep = jobs.find((j) => j.id === repId)
   const [draft, setDraft] = useState(rep?.customer)
   const [adding, setAdding] = useState(false)
@@ -737,6 +982,8 @@ function CustomerDetail({ jobs, repId, go, onUpdate, onNewJob, onPrint, onDelete
   const dirty = JSON.stringify(draft) !== JSON.stringify(c)
   const vehicles = [...new Map(group.map((j) => [j.vehicle.no || j.id, j.vehicle])).values()]
   const billed = group.reduce((t, j) => t + netOf(j), 0)
+  const paidAll = group.reduce((t, j) => t + paidOf(j), 0)
+  const dueAll = group.reduce((t, j) => t + dueOf(j), 0)
   const tabs = [['overview', 'Overview'], ...Object.entries(DOC_META).map(([k, m]) => [k, m.plural])]
   const m = DOC_META[tab]
   return (
@@ -753,6 +1000,8 @@ function CustomerDetail({ jobs, repId, go, onUpdate, onNewJob, onPrint, onDelete
           <div><b>{vehicles.length}</b><span>Vehicles</span></div>
           <div><b>{group.length}</b><span>Visits</span></div>
           <div><b>{inr(billed)}</b><span>Total billed</span></div>
+          <div><b className="okc">{inr(paidAll)}</b><span>Paid</span></div>
+          <div><b className={dueAll ? 'badc' : 'okc'}>{inr(dueAll)}</b><span>Balance due</span></div>
         </div>
         <div className="ph-actions">
           <button className="btn primary" onClick={() => setAdding(true)}>+ New job / vehicle</button>
@@ -797,7 +1046,7 @@ function CustomerDetail({ jobs, repId, go, onUpdate, onNewJob, onPrint, onDelete
           <section className="card tbl">
             <div className="card-h" style={{ padding: '14px 14px 0' }}><h3>Job history ({group.length})</h3></div>
             <table>
-              <thead><tr><th>Date</th><th>Vehicle</th><th>Service</th><th>JC No</th><th className="r">Amount</th><th>Status</th><th>Documents</th></tr></thead>
+              <thead><tr><th>Date</th><th>Vehicle</th><th>Service</th><th>JC No</th><th className="r">Amount</th><th className="r">Paid</th><th className="r">Balance</th><th>Status</th><th>Documents</th></tr></thead>
               <tbody>
                 {group.map((j) => (
                   <tr key={j.id}>
@@ -806,8 +1055,10 @@ function CustomerDetail({ jobs, repId, go, onUpdate, onNewJob, onPrint, onDelete
                     <td>{j.vehicle.service}</td>
                     <td>{j.jobcard.no}</td>
                     <td className="r">{money(netOf(j), true)}</td>
+                    <td className="r okc">{paidOf(j) ? money(paidOf(j)) : <span className="sub">—</span>}</td>
+                    <td className="r">{billNet(j) ? <b className={dueOf(j) ? 'badc' : 'okc'}>{money(dueOf(j))}</b> : <span className="sub">—</span>}</td>
                     <td><StatusTag s={j.status} /></td>
-                    <td className="acts">{Object.entries(DOC_META).map(([k, mm]) => <button key={k} className="btn small" onClick={() => go(mm.route, j.id)}>{mm.single}</button>)}</td>
+                    <td className="acts">{Object.entries(DOC_META).map(([k, mm]) => <button key={k} className="btn small" onClick={() => go(mm.route, j.id)}>{mm.single}</button>)}<button className="btn small primary" onClick={() => onPay(j.id)}>Payment</button></td>
                   </tr>
                 ))}
               </tbody>
@@ -820,7 +1071,7 @@ function CustomerDetail({ jobs, repId, go, onUpdate, onNewJob, onPrint, onDelete
         <section className="card tbl">
           <div className="card-h" style={{ padding: '14px 14px 0' }}><h3>{m.plural} of {c.name}</h3></div>
           <table>
-            <thead><tr><th>{m.single} no</th><th>Date</th><th>Vehicle</th><th>Service</th><th className="r">Amount</th><th>Status</th><th></th></tr></thead>
+            <thead><tr><th>{m.single} no</th><th>Date</th><th>Vehicle</th><th>Service</th><th className="r">Amount</th><th>Status</th>{m === DOC_META.invoice && <><th className="r">Paid</th><th className="r">Balance</th><th>Payment</th></>}<th></th></tr></thead>
             <tbody>
               {group.map((j) => (
                 <tr key={j.id} className="click" onClick={() => go(m.route, j.id)}>
@@ -830,8 +1081,10 @@ function CustomerDetail({ jobs, repId, go, onUpdate, onNewJob, onPrint, onDelete
                   <td>{j.vehicle.service}</td>
                   <td className="r">{m.amount(j) ? money(m.amount(j)) : <span className="sub">—</span>}</td>
                   <td><StatusTag s={j.status} /></td>
+                {m === DOC_META.invoice && <><td className="r okc">{paidOf(j) ? money(paidOf(j)) : <span className="sub">—</span>}</td><td className="r">{billNet(j) ? <b className={dueOf(j) ? 'badc' : 'okc'}>{money(dueOf(j))}</b> : <span className="sub">—</span>}</td><td><PayTag j={j} /></td></>}
                   <td className="acts" onClick={(e) => e.stopPropagation()}>
                     <button className="btn small primary" onClick={() => go(m.route, j.id)}>Open</button>
+                    {m === DOC_META.invoice && <button className="btn small" onClick={() => onPay(j.id)}>Payment</button>}
                     <button className="btn small" onClick={() => onPrint(j.id, tab)}>Print</button>
                     <button className="btn small danger" onClick={() => onDeleteJob(j)}>Delete</button>
                   </td>
@@ -849,23 +1102,44 @@ function CustomerDetail({ jobs, repId, go, onUpdate, onNewJob, onPrint, onDelete
 /* ---------- App shell: sidebar admin panel + hash routing ---------- */
 const parseHash = () => {
   const p = window.location.hash.replace(/^#\/?/, '').split('/')
-  return { page: p[0] || 'dashboard', id: p[1] || null }
+  return { page: p[0] || (SHOW_LANDING ? 'home' : 'dashboard'), id: p[1] || null }
 }
+const PAGE_PERM = {
+  dashboard: 'dashboard', customers: 'customers', jobs: 'jobs', slips: 'slips', estimates: 'estimates', 'job-cards': 'jobcards',
+  'pre-invoices': 'proforma', invoices: 'invoices', inventory: 'inventory', expenses: 'expenses', enquiries: 'enquiries', reports: 'reports', settings: 'settings', users: '__super',
+}
+const PAGE_TITLE = { dashboard: 'Dashboard', customers: 'Customers', jobs: 'All Jobs', inventory: 'Inventory', expenses: 'Expenses', reports: 'Reports', enquiries: 'Website enquiries', users: 'Users & access', settings: 'Settings' }
 const SIDE = [
-  { group: 'Main', items: [['dashboard', '', 'Dashboard'], ['customers', '', 'Customers'], ['jobs', '', 'All Jobs']] },
-  { group: 'Documents', items: Object.values(DOC_META).map((m) => [m.route, m.icon, m.plural]) },
-  { group: 'System', items: [['settings', '', 'Settings']] },
+  { group: 'Main', items: [['dashboard', 'Dashboard'], ['customers', 'Customers'], ['jobs', 'All Jobs']] },
+  { group: 'Documents', items: Object.values(DOC_META).map((m) => [m.route, m.plural]) },
+  { group: 'Business', items: [['inventory', 'Inventory'], ['expenses', 'Expenses'], ['enquiries', 'Website enquiries'], ['reports', 'Reports']] },
+  { group: 'System', items: [['users', 'Users & access'], ['settings', 'Settings']] },
 ]
+const canOpen = (u, page) => {
+  if (!u) return false
+  const k = PAGE_PERM[page]
+  if (!k) return true
+  if (k === '__super') return u.role === 'super'
+  return u.role === 'super' || !!u.perms?.[k]
+}
+const SEED_USERS = seedUsers()
 
 export default function App() {
   const [shop, setShop] = useLocalStorage('mm_shop', DEFAULT_SETTINGS)
   const [jobs, setJobs] = useLocalStorage('mm_jobs', [])
+  const [inv, setInv] = useLocalStorage('mm_inv', { items: [], purchases: [] })
+  const [expenses, setExpenses] = useLocalStorage('mm_exp', [])
+  const [users, setUsers] = useLocalStorage('mm_users', SEED_USERS)
+  const [sessionId, setSessionId] = useState(() => sessionStorage.getItem('mm_session'))
   const [route, setRoute] = useState(parseHash)
   const [printReq, setPrintReq] = useState(null)
   const [toasts, setToasts] = useState([])
   const [menu, setMenu] = useState(false)
   const [pick, setPick] = useState(null)
   const [addNew, setAddNew] = useState(null)
+  const [pwOpen, setPwOpen] = useState(false)
+  const [payId, setPayId] = useState(null)
+  const [stockForId, setStockForId] = useState(null)
   const toast = (msg, action) => {
     const id = Math.random()
     setToasts((t) => [...t, { id, msg, action }])
@@ -873,34 +1147,68 @@ export default function App() {
   }
   const go = (page, id) => { window.location.hash = '/' + page + (id ? '/' + id : ''); setMenu(false) }
   const shopFull = { ...DEFAULT_SETTINGS, ...shop, counters: { ...DEFAULT_SETTINGS.counters, ...shop.counters } }
+  const me = users.find((u) => u.id === sessionId && u.active) || null
 
   useEffect(() => {
     const f = () => { setRoute(parseHash()); window.scrollTo(0, 0) }
     window.addEventListener('hashchange', f)
     return () => window.removeEventListener('hashchange', f)
   }, [])
+
+  // first-run setup / upgrades (demo data, new shop details, inventory links, payments)
   useEffect(() => {
     const blank = (j) => !(j.customer?.name || '').trim() && !(j.customer?.phone || '').trim() && !(j.vehicle?.no || '').trim()
-    const real = jobs.filter((j) => !blank(j))
-    if (real.length !== jobs.length) setJobs(real)
-    if (!localStorage.getItem('mm_seed2')) {
-      localStorage.setItem('mm_seed2', '1')
-      if (!real.length) {
-        const d = buildDemoJobs(shop)
-        setJobs(d.jobs)
-        setShop({ ...shop, counters: d.counters })
+    let base = jobs.filter((j) => !blank(j))
+    let nextShop = shop
+    let nextInv = inv
+    let nextExp = expenses
+    // Demo set (v5): 4 customers + 5 items + 6 expenses, and 5 staff under each super admin.
+    if (!localStorage.getItem('mm_seed5')) {
+      localStorage.setItem('mm_seed5', '1')
+      const d = buildDemo(nextShop)
+      base = [...d.jobs, ...base.filter((j) => !OLD_DEMO_PHONES.includes(j.customer?.phone))]
+      const oldItem = new Set(['5w30-synthetic-oil-per-ltr', 'air-filter-bs6', 'cabin-filter', 'brake-oil-dot-3-500ml', 'coolant-1-ltr', 'spark-plug-set-4', 'ignition-coil', 'clutch-plate-assy', 'clutch-kit', 'front-shock-absorber', 'stabilizer-link', 'front-bumper', 'headlamp-rh'])
+      nextInv = {
+        items: [...d.items, ...inv.items.filter((i) => !oldItem.has(i.id) && !d.items.some((x) => x.id === i.id))],
+        purchases: [...d.purchases, ...inv.purchases.filter((x) => !String(x.id).startsWith('dp-'))],
       }
+      nextExp = [...d.expenses, ...expenses.filter((x) => !String(x.id).startsWith('de-'))]
+      nextShop = { ...nextShop, counters: d.counters }
+      setUsers((all) => [...all, ...seedStaff().filter((st) => !all.some((u) => u.username === st.username))])
     }
+    // every item gets an item no (ITM-001, ITM-002 …)
+    if (nextInv.items.some((i) => !i.code)) {
+      let n = nextInv.items.reduce((m, i) => Math.max(m, parseInt(String(i.code || '').replace(/\D/g, ''), 10) || 0), 0)
+      nextInv = { ...nextInv, items: nextInv.items.map((i) => (i.code ? i : { ...i, code: 'ITM-' + String(++n).padStart(3, '0') })) }
+    }
+    if (nextInv !== inv) setInv(nextInv)
+    if (nextExp !== expenses) setExpenses(nextExp)
+    if (!nextShop.v || nextShop.v < 2) {
+      nextShop = { ...nextShop, v: 2, tagline: DEFAULT_SETTINGS.tagline, address: DEFAULT_SETTINGS.address, phone: DEFAULT_SETTINGS.phone, email: DEFAULT_SETTINGS.email, terms: DEFAULT_TERMS }
+    }
+    // older demo data had repeated expense ids: make them unique
+    const seen = new Set()
+    const fixed = nextExp.map((e) => { if (!seen.has(e.id)) { seen.add(e.id); return e } const id = uid(); seen.add(id); return { ...e, id } })
+    if (fixed.some((e, i) => e.id !== nextExp[i].id)) setExpenses(fixed)
+    if (nextShop !== shop) setShop(nextShop)
+    setJobs(base)
     // eslint-disable-next-line
   }, [])
 
   const normJobs = useMemo(() => jobs.map((j) => normalizeJob(j, shopFull)), [jobs]) // eslint-disable-line
+  const stock = useMemo(() => stockMap(inv, normJobs), [inv, normJobs])
   const docKey = ROUTE_TO_DOC[route.page]
   const docJob = docKey && route.id ? normJobs.find((j) => j.id === route.id) : null
   const setJob = (fn) => setJobs((all) => all.map((j) => (j.id === route.id ? fn(normalizeJob(j, shopFull)) : j)))
 
+  const allowed = (page) => canOpen(me, page)
+  const firstPage = (u) => ['dashboard', 'customers', 'jobs', 'slips', 'estimates', 'job-cards', 'pre-invoices', 'invoices', 'inventory', 'expenses', 'reports', 'settings'].find((p) => canOpen(u, p)) || 'dashboard'
+  const login = (u) => { sessionStorage.setItem('mm_session', u.id); setSessionId(u.id); go(firstPage(u)) }
+  const logout = () => { sessionStorage.removeItem('mm_session'); setSessionId(null); window.location.hash = '/login' }
+  useEffect(() => { if (me && route.page === 'login') go(firstPage(me)) }, [me, route.page]) // eslint-disable-line
+
   const create = (base, kind = 'slip') => {
-    const j = newJob(shopFull, base)
+    const j = { ...newJob(shopFull, base), soldBy: me?.name || '', soldById: me?.id || '' }
     setShop({ ...shopFull, counters: { es: shopFull.counters.es + 1, jc: shopFull.counters.jc + 1, inv: shopFull.counters.inv + 1 } })
     setJobs([j, ...jobs])
     go(DOC_META[kind].route, j.id)
@@ -913,8 +1221,29 @@ export default function App() {
     toast(label, { label: 'Undo', run: () => setJobs(old) })
   }
   const deleteJob = (j) => window.confirm(`Delete this job for ${j.customer.name || 'customer'} (${j.vehicle.no})?\nAll its documents (slip, estimate, job card, invoices) will be removed.`) && removeJobs([j], 'Job deleted')
+  const loadDemo = () => {
+    const d = buildDemo(shopFull)
+    const have = new Set(jobs.map((j) => j.customer.phone))
+    const add = d.jobs.filter((j) => !have.has(j.customer.phone))
+    setJobs([...add, ...jobs])
+    setInv((x) => ({ items: [...x.items, ...d.items.filter((i) => !x.items.some((y) => y.id === i.id))], purchases: [...x.purchases, ...d.purchases.filter((p) => !x.purchases.some((y) => y.id === p.id))] }))
+    setExpenses((x) => [...x, ...d.expenses.filter((e) => !x.some((y) => y.id === e.id))])
+    if (add.length) setShop({ ...shopFull, counters: d.counters })
+    toast(add.length ? add.length + ' demo customers added' : 'Demo data is already loaded')
+  }
 
-  const printNow = (id, mode) => setPrintReq({ id, mode })
+  const setPayments = (id, fn) => setJobs((all) => all.map((j) => (j.id === id ? { ...j, payments: fn(j.payments || []) } : j)))
+  const [shortApp, setShortApp] = useState(null)
+  const printNow = (id, mode) => {
+    const job = normJobs.find((j) => j.id === id)
+    const need = {}
+    ;(job?.bill?.parts || []).forEach((r) => { if (r.itemId) need[r.itemId] = (need[r.itemId] || 0) + num(r.qty) })
+    const lines = ['all', 'invoice', 'proforma'].includes(mode)
+      ? Object.keys(need).filter((k) => (stock[k]?.stock ?? 0) < 0).map((k) => ({ id: k, name: inv.items.find((i) => i.id === k)?.name || '', need: need[k], available: stock[k].stock + need[k], after: stock[k].stock }))
+      : []
+    if (lines.length) setShortApp({ lines, proceed: () => { setShortApp(null); setPrintReq({ id, mode }) } })
+    else setPrintReq({ id, mode })
+  }
   useEffect(() => {
     if (!printReq) return
     const done = () => setPrintReq(null)
@@ -925,8 +1254,14 @@ export default function App() {
   const printJob = printReq && normJobs.find((j) => j.id === printReq.id)
   const printDocs = printJob ? (printReq.mode === 'all' ? DOCS : DOCS.filter((d) => d.key === printReq.mode)) : []
 
-  const known = ['dashboard', 'customers', 'jobs', 'settings'].includes(route.page) || docKey
-  const title = docKey ? DOC_META[docKey].plural : { dashboard: 'Dashboard', customers: 'Customers', jobs: 'All Jobs', settings: 'Settings' }[route.page] || ''
+  // ---------- public website / login ----------
+  if (!SHOW_APP || (route.page === 'home' && SHOW_LANDING)) return <Landing />
+  if (!me) return <Login users={users} onLogin={login} />
+
+  const known = Object.keys(PAGE_PERM).includes(route.page) || docKey
+  const title = docKey ? DOC_META[docKey].plural : PAGE_TITLE[route.page] || ''
+  const pageOk = allowed(route.page)
+  const canPay = me.role === 'super' || !!me.perms?.payments
 
   return (
     <>
@@ -936,18 +1271,32 @@ export default function App() {
             <img src="/logo.png" alt="" />
             <div>{shopFull.shopName}<small>Admin Panel</small></div>
           </div>
-          {SIDE.map((g) => (
-            <div key={g.group}>
-              <div className="side-group">{g.group}</div>
-              {g.items.map(([p, icon, label]) => (
-                <a key={p} href={'#/' + p} className={'side-link' + (route.page === p ? ' on' : '')} onClick={() => setMenu(false)}>
-                  {label}
-                  {p !== 'dashboard' && p !== 'settings' && <em>{p === 'customers' ? groupCustomers(normJobs).length : normJobs.length}</em>}
-                </a>
-              ))}
+          {SIDE.map((g) => {
+            const items = g.items.filter(([p]) => allowed(p))
+            if (!items.length) return null
+            return (
+              <div key={g.group}>
+                <div className="side-group">{g.group}</div>
+                {items.map(([p, label]) => {
+                  const n = { customers: groupCustomers(normJobs).length, jobs: normJobs.length, inventory: inv.items.length, expenses: expenses.length }[p] ?? (ROUTE_TO_DOC[p] ? normJobs.length : null)
+                  return (
+                    <a key={p} href={'#/' + p} className={'side-link' + (route.page === p ? ' on' : '')} onClick={() => setMenu(false)}>
+                      {label}
+                      {n !== null && <em>{n}</em>}
+                    </a>
+                  )
+                })}
+              </div>
+            )
+          })}
+          <div className="side-user">
+            <div className="su-name">{me.name}<small>{me.role === 'super' ? 'Super admin' : 'Staff'}</small></div>
+            <div className="su-actions">
+              <button onClick={() => setPwOpen(true)}>Change password</button>
+              <button onClick={logout}>Log out</button>
+              {SHOW_LANDING && <a href={IS_LOCAL ? '#/' : SITE_URL}>View website</a>}
             </div>
-          ))}
-          <div className="side-foot">Data is saved in this browser.<br />Backup from Settings.</div>
+          </div>
         </aside>
         {menu && <div className="side-bg" onClick={() => setMenu(false)} />}
 
@@ -957,45 +1306,62 @@ export default function App() {
             <b>{title}</b>
           </div>
 
-          {route.page === 'dashboard' && <Dashboard jobs={normJobs} go={go} onNewJob={() => setPick({ kind: 'slip' })} />}
-          {route.page === 'customers' && !route.id && <CustomersPage jobs={normJobs} go={go} onAdd={(base) => create(base)} />}
-          {route.page === 'customers' && route.id && (
+          {!pageOk && <div className="page"><div className="card empty-card">You do not have access to this page. Ask a super admin to enable it for your account.</div></div>}
+          {pageOk && route.page === 'dashboard' && <Dashboard jobs={normJobs} go={go} onNewJob={() => setPick({ kind: 'slip' })} />}
+          {pageOk && route.page === 'customers' && !route.id && <CustomersPage jobs={normJobs} go={go} onAdd={(base) => create(base)} />}
+          {pageOk && route.page === 'customers' && route.id && (
             <CustomerDetail jobs={normJobs} repId={route.id} go={go} onPrint={printNow}
               onUpdate={(ids, customer) => { setJobs(jobs.map((j) => (ids.includes(j.id) ? { ...j, customer } : j))); toast('Customer details saved') }}
               onNewJob={(base) => create(base)}
               onDeleteJob={deleteJob}
+              onPay={setPayId}
               onDeleteCustomer={(group) => window.confirm(`Delete ${group[0].customer.name} and all ${group.length} job(s)?`) && (removeJobs(group, 'Customer deleted'), go('customers'))} />
           )}
-          {route.page === 'jobs' && (
+          {pageOk && route.page === 'jobs' && (
             <Customers jobs={normJobs}
               onOpen={(id) => go('customers', id)}
               onNew={() => setPick({ kind: 'slip' })}
               onNewVisit={(j) => create(j)}
               onStatus={(id, status) => { setJobs(jobs.map((x) => (x.id === id ? { ...x, status } : x))); toast('Status changed to ' + status) }}
-              onDelete={deleteJob} />
+              onDelete={deleteJob}
+              onPay={setPayId} />
           )}
-          {docKey && !route.id && (
-            <DocList key={docKey} kind={docKey} jobs={normJobs} go={go} onPrint={printNow} onDelete={deleteJob} onNew={() => setPick({ kind: docKey })} />
+          {pageOk && docKey && !route.id && (
+            <DocList key={docKey} kind={docKey} jobs={normJobs} go={go} onPrint={printNow} onDelete={deleteJob} onPay={setPayId} onNew={() => setPick({ kind: docKey })} />
           )}
-          {docKey && route.id && docJob && (
-            <Editor key={docKey} page={docKey} job={docJob} jobs={normJobs} setJob={setJob} shop={shopFull}
+          {pageOk && docKey && route.id && docJob && (
+            <Editor key={docKey} page={docKey} job={docJob} jobs={normJobs} setJob={setJob} shop={shopFull} inv={inv} stock={stock} canPay={canPay} users={users} onAddStock={setStockForId}
               onSwitch={(id) => go(route.page, id)} onGo={(key) => go(DOC_META[key].route, docJob.id)}
               backLabel={DOC_META[docKey].plural} onBack={() => go(route.page)} onPrint={(mode) => printNow(docJob.id, mode)} />
           )}
-          {docKey && route.id && !docJob && (
+          {pageOk && docKey && route.id && !docJob && (
             <div className="page"><div className="card empty-card">This record was not found. <a href={'#/' + route.page}>← Back to {DOC_META[docKey].plural}</a></div></div>
           )}
-          {route.page === 'settings' && <Settings shop={shopFull} setShop={setShop} jobs={jobs} setJobs={setJobs} toast={toast} />}
+          {pageOk && route.page === 'inventory' && <Inventory inv={inv} setInv={setInv} jobs={normJobs} toast={toast} />}
+          {pageOk && route.page === 'expenses' && <Expenses expenses={expenses} setExpenses={setExpenses} toast={toast} user={me} />}
+          {pageOk && route.page === 'enquiries' && <Enquiries toast={toast} />}
+          {pageOk && route.page === 'reports' && <Reports jobs={normJobs} inv={inv} expenses={expenses} shop={shopFull} users={users} />}
+          {pageOk && route.page === 'users' && <UsersPage users={users} setUsers={setUsers} me={me} toast={toast} />}
+          {pageOk && route.page === 'settings' && <Settings shop={shopFull} setShop={setShop} jobs={jobs} setJobs={setJobs} inv={inv} setInv={setInv} expenses={expenses} setExpenses={setExpenses} toast={toast} onLoadDemo={loadDemo} />}
           {!known && <div className="page"><div className="card empty-card">Page not found. <a href="#/dashboard">Go to Dashboard</a></div></div>}
         </div>
       </div>
 
+      {shortApp && <ShortageModal info={shortApp} onClose={() => setShortApp(null)} onOk={shortApp.proceed} onAddStock={(id) => { setShortApp(null); setStockForId(id) }} />}
+      {stockForId && <PurchaseModal items={inv.items} defaultItemId={stockForId} onClose={() => setStockForId(null)} onSave={(p, ni) => { applyPurchase(setInv, p, ni); setStockForId(null); toast('Purchase added – stock updated') }} />}
+      {payId && normJobs.find((j) => j.id === payId) && (
+        <PayModal job={normJobs.find((j) => j.id === payId)} canPay={canPay} onClose={() => setPayId(null)}
+          onAdd={(pay) => { setPayments(payId, (ps) => [...ps, pay]); toast('Payment of ₹' + money(num(pay.amount)) + ' added') }}
+          onRemove={(pid) => setPayments(payId, (ps) => ps.filter((x) => x.id !== pid))}
+          onOpenInvoice={() => { const id = payId; setPayId(null); go('invoices', id) }} />
+      )}
       {pick && !addNew && (
         <NewJobModal jobs={normJobs} title={'New ' + DOC_META[pick.kind].single} onCancel={() => setPick(null)}
           onPick={(g) => { const k = pick.kind; setPick(null); create({ customer: g.rep.customer, vehicle: { ...g.rep.vehicle } }, k) }}
           onNewCustomer={() => setAddNew(pick.kind)} />
       )}
       {addNew && <AddCustomer onCancel={() => { setAddNew(null); setPick(null) }} onSave={(c, v) => { const k = addNew; setAddNew(null); setPick(null); create({ customer: c, vehicle: v }, k) }} />}
+      {pwOpen && <ChangePassword user={me} onClose={() => setPwOpen(false)} onSave={(h) => { setUsers((all) => all.map((u) => (u.id === me.id ? { ...u, pw: h } : u))); setPwOpen(false); toast('Password changed') }} />}
 
       <div className="toasts">
         {toasts.map((t) => (
