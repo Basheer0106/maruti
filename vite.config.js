@@ -1,13 +1,9 @@
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
-import fs from 'node:fs'
 
-// The admin panel sends this key to the enquiry server by itself, so nobody has to type it.
-// Production: set ADMIN_KEY (or VITE_ADMIN_KEY) where the site is built; the same value must be set on the server.
-// Local development: read from server/data/admin.key.
-// NOTE: the key becomes part of the built site, so keep the enquiry data limited to names and phone numbers.
-let key = process.env.VITE_ADMIN_KEY || process.env.ADMIN_KEY || ''
-try { if (!key) key = fs.readFileSync('server/data/admin.key', 'utf8').trim() } catch {}
+// Optional: set ADMIN_KEY (or VITE_ADMIN_KEY) where the site is built, and the same ADMIN_KEY on the server,
+// to lock the enquiry list. Without it, the admin panel opens the enquiries directly.
+const key = process.env.VITE_ADMIN_KEY || process.env.ADMIN_KEY || ''
 
 export default defineConfig({
   plugins: [react()],

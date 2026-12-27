@@ -11,20 +11,17 @@ import { fileURLToPath } from 'node:url'
 const dir = process.env.DATA_DIR || path.join(path.dirname(fileURLToPath(import.meta.url)), 'data')
 fs.mkdirSync(dir, { recursive: true })
 const dbFile = path.join(dir, 'enquiries.json')
-const keyFile = path.join(dir, 'admin.key')
 const PORT = Number(process.env.PORT || 8787)
 const ORIGIN = process.env.ALLOW_ORIGIN || '*'
 
-let ADMIN_KEY = process.env.ADMIN_KEY
-if (!ADMIN_KEY) {
-  if (fs.existsSync(keyFile)) ADMIN_KEY = fs.readFileSync(keyFile, 'utf8').trim()
-  else { ADMIN_KEY = crypto.randomBytes(18).toString('base64url'); fs.writeFileSync(keyFile, ADMIN_KEY, { mode: 0o600 }); console.log('Generated admin key (also saved in server/data/admin.key):', ADMIN_KEY) }
-}
+// Optional: set ADMIN_KEY to require a key for reading/changing enquiries. Without it the admin panel just works.
+const ADMIN_KEY = process.env.ADMIN_KEY || ''
 
 const load = () => { try { return JSON.parse(fs.readFileSync(dbFile, 'utf8')) } catch { return [] } }
 const save = (rows) => fs.writeFileSync(dbFile, JSON.stringify(rows, null, 1))
 const clean = (v, n) => String(v ?? '').replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, n)
 const isAdmin = (req) => {
+  if (!ADMIN_KEY) return true
   const got = Buffer.from(String(req.headers['x-admin-key'] || ''))
   const want = Buffer.from(ADMIN_KEY)
   return got.length === want.length && crypto.timingSafeEqual(got, want)

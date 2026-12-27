@@ -74,7 +74,7 @@ if ($method === 'POST' && $id === '') {
 
 // everything below needs the admin key
 $got = $_SERVER['HTTP_X_ADMIN_KEY'] ?? '';
-if (ADMIN_KEY === '' || !hash_equals(ADMIN_KEY, (string)$got)) out(401, ['error' => 'Wrong admin key']);
+if (ADMIN_KEY !== '' && !hash_equals(ADMIN_KEY, (string)$got)) out(401, ['error' => 'Wrong admin key']); // no key configured = open
 
 if ($method === 'GET' && $id === '') out(200, load_rows($file));
 if ($method === 'PATCH' && $id !== '') {

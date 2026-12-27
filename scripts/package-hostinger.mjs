@@ -4,15 +4,12 @@
 // Usage: npm run package:hostinger [-- yourdomain.com]
 import { execSync } from 'node:child_process'
 import { cpSync, mkdirSync, rmSync, writeFileSync, existsSync, readFileSync, copyFileSync } from 'node:fs'
-import { randomBytes } from 'node:crypto'
 
 const domain = process.argv[2] || 'maruthimotors.com'
 const out = 'hostinger-deploy'
-const keyFile = 'hostinger/admin-key.txt' // stays on this computer (git-ignored)
 
-let key = existsSync(keyFile) ? readFileSync(keyFile, 'utf8').trim() : ''
-if (!key) { key = randomBytes(18).toString('base64url'); writeFileSync(keyFile, key) }
-// the admin panel sends the key by itself, so nobody has to type it
+// Optional lock: run with ADMIN_KEY=somevalue to require a key. Without it the admin panel opens the enquiries directly.
+const key = process.env.ADMIN_KEY || ''
 execSync('npx vite build', { stdio: 'inherit', env: { ...process.env, VITE_API_URL: `https://${domain}`, VITE_SPLIT_DOMAINS: 'true', VITE_ADMIN_KEY: key } })
 rmSync(out, { recursive: true, force: true })
 const main = `${out}/${domain}`, admin = `${out}/admin.${domain}`

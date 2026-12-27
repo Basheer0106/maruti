@@ -29,8 +29,9 @@ export async function tooMany(ip) {
 
 export function isAdmin(req) {
   const want = process.env.ADMIN_KEY || ''
+  if (!want) return true // no key configured: the admin panel works without one
   const got = String(req.headers['x-admin-key'] || '')
-  if (!want || got.length !== want.length) return false
+  if (got.length !== want.length) return false
   return crypto.timingSafeEqual(Buffer.from(got), Buffer.from(want))
 }
 export const clean = (v, n) => String(v ?? '').replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, n)

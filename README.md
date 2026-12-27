@@ -46,8 +46,10 @@ Note: admin data (customers, bills, users) is stored in the browser of the addre
 - `maruthimotors.com/` -> upload into that domain's `public_html` (site + `api/` enquiry backend + `.htaccess`)
 - `admin.maruthimotors.com/` -> upload into the admin subdomain's folder (site + `.htaccess`)
 
-The enquiry backend is plain PHP (`hostinger/api/enquiries.php`), no database. The script creates an admin key in `hostinger/admin-key.txt` (kept on your computer, not in git) and writes it into `api/config.php`.
+The enquiry backend is plain PHP (`hostinger/api/enquiries.php`), no database. Run it with `ADMIN_KEY=somevalue` first if you want to lock the enquiry list (optional).
 
 
-## Admin key (no typing)
-The admin panel sends the key to the enquiry server by itself, so the Website enquiries page opens straight to the list. For a live site set the SAME value as `ADMIN_KEY` on the server and where the site is built (on Vercel one `ADMIN_KEY` environment variable covers both; redeploy after setting it). The key becomes part of the built site, so it only protects against casual access; the enquiries contain just names and phone numbers.
+## Enquiries and the (optional) admin key
+The Website enquiries page opens straight to the list, with no key. Anyone who knows the address `/api/enquiries` can then read and delete enquiries (names and phone numbers), so this is only a light protection.
+To lock it, set the same value as `ADMIN_KEY` on the server and as `VITE_ADMIN_KEY` where the site is built, then deploy again; the admin panel then sends the key by itself (still nothing to type).
+On Vercel the enquiries are saved in an Upstash Redis database: add it in the project's Storage tab.

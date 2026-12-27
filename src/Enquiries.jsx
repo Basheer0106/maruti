@@ -13,9 +13,9 @@ export default function Enquiries({ toast }) {
 
   const call = useCallback(async (method, id, body) => {
     const r = await fetch(`${API_URL}/api/enquiries${id ? '/' + id : ''}`, {
-      method, headers: { 'content-type': 'application/json', 'x-admin-key': key }, body: body ? JSON.stringify(body) : undefined,
+      method, headers: { 'content-type': 'application/json', ...(key ? { 'x-admin-key': key } : {}) }, body: body ? JSON.stringify(body) : undefined,
     })
-    if (r.status === 401) throw new Error('The server did not accept this panel. ADMIN_KEY on the server and the one used to build the site must be the same; redeploy after changing it.')
+    if (r.status === 401) throw new Error('The server asks for an admin key. Set ADMIN_KEY and VITE_ADMIN_KEY to the same value and deploy again, or remove ADMIN_KEY on the server.')
     if (!r.ok) throw new Error('Server error (' + r.status + ')')
     return r.json()
   }, [key])
@@ -24,22 +24,11 @@ export default function Enquiries({ toast }) {
     setErr('')
     try { setRows(await call('GET')) } catch (e) {
       setRows(null)
-      setErr(e.message === 'Failed to fetch' ? 'Cannot reach the enquiry server. Locally run "npm run server"; on Vercel check the Upstash storage and ADMIN_KEY (see README).' : e.message)
+      setErr(e.message === 'Failed to fetch' ? 'Cannot reach the enquiry server. Locally run "npm run server"; on Vercel connect the Upstash storage (see README).' : e.message)
     }
   }, [call])
 
-  useEffect(() => { if (key) load() }, [key, load])
-
-  if (!key) {
-    return (
-      <div className="page">
-        <div className="topbar"><div><h2>Website enquiries</h2><div className="hint">Messages sent from the contact form on your website.</div></div></div>
-        <div className="card" style={{ padding: 20 }}>
-          Enquiries are not set up yet. Add <b>ADMIN_KEY</b> in your hosting settings (same value for the server and for the build) and deploy again. See the README.
-        </div>
-      </div>
-    )
-  }
+  useEffect(() => { load() }, [load])
 
   const shown = (rows || []).filter((r) => filter === 'All' || r.status === filter)
   const setStatus = async (r, status) => { try { await call('PATCH', r.id, { status }); setRows(rows.map((x) => (x.id === r.id ? { ...x, status } : x))) } catch (e) { toast(e.message) } }
