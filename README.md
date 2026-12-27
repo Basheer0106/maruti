@@ -39,11 +39,3 @@ No settings needed in the code: on a custom domain the main address shows only t
 2. At your domain registrar add the DNS records Vercel shows (normally `A  @  76.76.21.21` and `CNAME  www` and `CNAME  admin` -> `cname.vercel-dns.com`).
 3. Wait for Vercel to show "Valid Configuration" (a few minutes up to a few hours).
 Note: admin data (customers, bills, users) is stored in the browser of the address it was entered on, so data entered on `*.vercel.app` will not appear on `admin.maruthimotors.com`. Use Settings > Download backup and Restore backup to move it.
-
-
-## Hosting on Hostinger (instead of Vercel)
-`npm run package:hostinger` builds the site and makes two ready-to-upload folders in `hostinger-deploy/`:
-- `maruthimotors.com/` -> upload into that domain's `public_html` (site + `api/` enquiry backend + `.htaccess`)
-- `admin.maruthimotors.com/` -> upload into the admin subdomain's folder (site + `.htaccess`)
-
-The enquiry backend is plain PHP (`hostinger/api/enquiries.php`), no database. The script creates an admin key in `hostinger/admin-key.txt` (kept on your computer, not in git) and writes it into `api/config.php`.
