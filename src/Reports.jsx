@@ -82,6 +82,23 @@ export default function Reports({ jobs, inv, expenses, shop, users = [] }) {
     return Object.values(m).sort((a, b) => b.total - a.total)
   }, [sales])
 
+  // ---- customers (everything about each customer in the period) ----
+  const custRows = useMemo(() => {
+    const m = new Map()
+    jobs.filter((j) => inRange(j.createdAt) && byStaff(j)).forEach((j) => {
+      const c = j.customer
+      const k = (c.phone || c.name || j.id).trim().toLowerCase()
+      const o = m.get(k) || { c, vehicles: new Set(), visits: 0, billed: 0, paid: 0, last: '' }
+      o.c = c; o.visits++; o.billed += billNet(j); o.paid += paidOf(j)
+      if (j.vehicle.no) o.vehicles.add(j.vehicle.no + (j.vehicle.model ? ' (' + j.vehicle.model + ')' : ''))
+      if (day(j.createdAt) > o.last) o.last = day(j.createdAt)
+      m.set(k, o)
+    })
+    return [...m.values()]
+      .filter((o) => !s || [o.c.name, o.c.phone, o.c.address, o.c.email, o.c.pincode, o.c.state, ...o.vehicles].join(' ').toLowerCase().includes(s))
+      .sort((a, b) => b.billed - a.billed)
+  }, [jobs, from, to, q, staff]) // eslint-disable-line
+
   // ---- bookings per day (jobs created) ----
   const bookings = useMemo(() => {
     const m = {}
@@ -121,13 +138,15 @@ export default function Reports({ jobs, inv, expenses, shop, users = [] }) {
     if (tab === 'overview') downloadCSV(`overview-${stamp}.csv`, ['Item', 'Amount'], [
       ['Sales (excluding GST)', f2(S.taxable)], ['Cost of parts sold (no GST)', f2(cogs)], ['Gross profit', f2(grossProfit)], ['Expenses', f2(E)], ['Net profit', f2(profit)],
       ['GST collected', f2(gstOut)], ['GST paid on purchases', f2(P.gst)], ['GST payable', f2(gstPayable)], ['Purchases (with GST)', f2(P.total)], ['Balance to collect', f2(Math.max(0, S.total - S.paid))], ['Stock value', f2(stockValue)]])
-    if (tab === 'sales') downloadCSV(`sales-report-${stamp}.csv`, ['Invoice no', 'Date', 'Customer', 'Vehicle', 'Billed by', 'Taxable', 'CGST', 'SGST', 'IGST', 'Total', 'Paid', 'Balance'],
-      sales.map(({ j, t }) => [j.bill.invoiceNo, day(j.bill.invoiceDate), j.customer.name, j.vehicle.no, j.soldBy, f2(t.taxable + t.insCharge), f2(t.cgst), f2(t.sgst), f2(t.igst), t.net, paidOf(j), Math.max(0, t.net - paidOf(j))]))
+    if (tab === 'sales') downloadCSV(`sales-report-${stamp}.csv`, ['Invoice no', 'Date', 'Customer', 'Phone', 'Address', 'Vehicle', 'Billed by', 'Taxable', 'CGST', 'SGST', 'IGST', 'Total', 'Paid', 'Balance'],
+      sales.map(({ j, t }) => [j.bill.invoiceNo, day(j.bill.invoiceDate), j.customer.name, j.customer.phone, j.customer.address, j.vehicle.no, j.soldBy, f2(t.taxable + t.insCharge), f2(t.cgst), f2(t.sgst), f2(t.igst), t.net, paidOf(j), Math.max(0, t.net - paidOf(j))]))
     if (tab === 'purchases') downloadCSV(`purchase-report-${stamp}.csv`, ['Date', 'Supplier', 'Bill no', 'Item', 'Item no', 'Qty', 'Rate', 'Cost without GST', 'GST', 'Total'],
       purchases.map((p) => [p.date, p.supplier, p.billNo, itemName(p.itemId), itemById(p.itemId)?.code || '', p.qty, p.rate, f2(purchaseCalc(p).net), f2(purchaseCalc(p).gst), f2(purchaseCalc(p).total)]))
     if (tab === 'expenses') downloadCSV(`expense-report-${stamp}.csv`, ['Date', 'Category', 'Details', 'Mode', 'Amount'], exps.map((e) => [e.date, e.category, e.note, e.mode, e.amount]))
     if (tab === 'stock') downloadCSV(`stock-movement-${stamp}.csv`, ['Item no', 'Item', 'Opening', 'Purchased', 'Sold', 'Closing'], moves.map((m) => [m.i.code, m.i.name, m.opening, m.bought, m.soldQ, m.closing]))
     if (tab === 'items') downloadCSV(`top-items-${stamp}.csv`, ['Item no', 'Item', 'Qty sold', 'Sales (no GST)', 'Cost (no GST)', 'Profit'], sold.map((o) => [o.code, o.name, o.qty, f2(o.sales), f2(o.cost), f2(o.profit)]))
+    if (tab === 'customers') downloadCSV(`customers-${stamp}.csv`, ['Customer', 'Phone', 'Email', 'Address', 'Pincode', 'State', 'GSTIN', 'Vehicles', 'Visits', 'Total billed', 'Paid', 'Balance', 'Last visit'],
+      custRows.map((o) => [[o.c.title, o.c.name].filter(Boolean).join(' '), o.c.phone, o.c.email, o.c.address, o.c.pincode, o.c.state, o.c.gstin, [...o.vehicles].join('; '), o.visits, f2(o.billed), f2(o.paid), f2(Math.max(0, o.billed - o.paid)), o.last]))
     if (tab === 'bookings') downloadCSV(`bookings-${stamp}.csv`, ['Date', 'Bookings', 'Amount', 'Billed by', 'Customers'], bookings.map((b) => [b.date, b.n, f2(b.amount), [...b.who].join(' / '), b.names.join(', ')]))
     if (tab === 'profit') downloadCSV(`profit-report-${stamp}.csv`, ['Item', 'Amount'], [
       ['Sales (excluding GST)', f2(S.taxable)], ['Cost of parts sold (no GST)', f2(cogs)], ['Gross profit', f2(grossProfit)], ['Expenses', f2(E)], ['Net profit', f2(profit)],
@@ -135,12 +154,12 @@ export default function Reports({ jobs, inv, expenses, shop, users = [] }) {
   }
 
   const tabs = [['overview', 'Overview', null], ['sales', 'Sales report', sales.length], ['purchases', 'Purchase report', purchases.length], ['expenses', 'Expense report', exps.length],
-    ['stock', 'Stock movement', moves.length], ['items', 'Top items', sold.length], ['bookings', 'Bookings per day', bookings.length], ['profit', 'Profit & GST', null]]
+    ['stock', 'Stock movement', moves.length], ['items', 'Top items', sold.length], ['bookings', 'Bookings per day', bookings.length], ['customers', 'Customer report', custRows.length], ['profit', 'Profit & GST', null]]
   const setRange = (f, t) => { setFrom(f); setTo(t) }
   const t0 = todayStr()
   const d = new Date(); const lastM = new Date(d.getFullYear(), d.getMonth() - 1, 1)
   const iso = (x) => new Date(x.getTime() - x.getTimezoneOffset() * 60000).toISOString().slice(0, 10)
-  const staffTabs = ['overview', 'sales', 'items', 'bookings', 'profit']
+  const staffTabs = ['overview', 'sales', 'items', 'bookings', 'customers', 'profit']
 
   return (
     <div className="page report">
@@ -235,17 +254,17 @@ export default function Reports({ jobs, inv, expenses, shop, users = [] }) {
           </div>
           <div className="card tbl">
             <table>
-              <thead><tr><th>Invoice</th><th>Date</th><th>Customer</th><th>Vehicle</th><th>Billed by</th><th className="r">Taxable</th><th className="r">CGST</th><th className="r">SGST</th><th className="r">IGST</th><th className="r">Total</th><th className="r">Paid</th><th className="r">Balance</th></tr></thead>
+              <thead><tr><th>Invoice</th><th>Date</th><th>Customer</th><th>Phone</th><th>Address</th><th>Vehicle</th><th>Billed by</th><th className="r">Taxable</th><th className="r">CGST</th><th className="r">SGST</th><th className="r">IGST</th><th className="r">Total</th><th className="r">Paid</th><th className="r">Balance</th></tr></thead>
               <tbody>
                 {sales.map(({ j, t }) => (
                   <tr key={j.id}>
-                    <td><b>{j.bill.invoiceNo}</b></td><td className="nw">{fmtDate(j.bill.invoiceDate)}</td><td>{j.customer.name}</td><td>{j.vehicle.no}</td><td>{j.soldBy}</td>
+                    <td><b>{j.bill.invoiceNo}</b></td><td className="nw">{fmtDate(j.bill.invoiceDate)}</td><td>{j.customer.name}</td><td className="nw">{j.customer.phone}</td><td className="sub">{j.customer.address}</td><td>{j.vehicle.no}</td><td>{j.soldBy}</td>
                     <td className="r">{money(t.taxable + t.insCharge)}</td><td className="r">{money(t.cgst, true)}</td><td className="r">{money(t.sgst, true)}</td><td className="r">{money(t.igst, true)}</td>
                     <td className="r"><b>{money(t.net)}</b></td><td className="r">{money(paidOf(j), true)}</td><td className="r">{money(Math.max(0, t.net - paidOf(j)), true)}</td>
                   </tr>
                 ))}
-                {!sales.length && <tr><td colSpan="12" className="empty">No sales in this period.</td></tr>}
-                {sales.length > 0 && <tr className="totrow"><td colSpan="5">TOTAL</td><td className="r">{money(S.taxable)}</td><td className="r">{money(S.cgst)}</td><td className="r">{money(S.sgst)}</td><td className="r">{money(S.igst)}</td><td className="r">{money(S.total)}</td><td className="r">{money(S.paid)}</td><td className="r">{money(Math.max(0, S.total - S.paid))}</td></tr>}
+                {!sales.length && <tr><td colSpan="14" className="empty">No sales in this period.</td></tr>}
+                {sales.length > 0 && <tr className="totrow"><td colSpan="7">TOTAL</td><td className="r">{money(S.taxable)}</td><td className="r">{money(S.cgst)}</td><td className="r">{money(S.sgst)}</td><td className="r">{money(S.igst)}</td><td className="r">{money(S.total)}</td><td className="r">{money(S.paid)}</td><td className="r">{money(Math.max(0, S.total - S.paid))}</td></tr>}
               </tbody>
             </table>
           </div>
@@ -322,6 +341,36 @@ export default function Reports({ jobs, inv, expenses, shop, users = [] }) {
             </tbody>
           </table>
         </div>
+      )}
+
+      {tab === 'customers' && (
+        <>
+          <div className="stats s4">
+            <div className="stat"><b>{custRows.length}</b><span>Customers</span></div>
+            <div className="stat"><b>{sum(custRows, (o) => o.visits)}</b><span>Visits</span></div>
+            <div className="stat"><b>{inr(sum(custRows, (o) => o.billed))}</b><span>Total billed</span></div>
+            <div className="stat bad"><b>{inr(sum(custRows, (o) => Math.max(0, o.billed - o.paid)))}</b><span>Balance to collect</span></div>
+          </div>
+          <div className="card tbl">
+            <table>
+              <thead><tr><th>Customer</th><th>Phone</th><th>Address</th><th>Vehicles</th><th className="r">Visits</th><th className="r">Billed</th><th className="r">Paid</th><th className="r">Balance</th><th>Last visit</th></tr></thead>
+              <tbody>
+                {custRows.map((o) => (
+                  <tr key={(o.c.phone || o.c.name) + o.last}>
+                    <td><b>{[o.c.title, o.c.name].filter(Boolean).join(' ')}</b><div className="sub">{o.c.email}</div></td>
+                    <td className="nw">{o.c.phone}</td>
+                    <td className="sub">{[o.c.address, o.c.pincode, o.c.state].filter(Boolean).join(', ')}</td>
+                    <td className="sub">{[...o.vehicles].join(', ')}</td>
+                    <td className="r">{o.visits}</td><td className="r">{money(o.billed)}</td><td className="r">{money(o.paid, true)}</td>
+                    <td className="r">{o.billed - o.paid > 0.5 ? <b className="badc">{money(o.billed - o.paid)}</b> : <span className="okc">0.00</span>}</td>
+                    <td className="nw">{fmtDate(o.last)}</td>
+                  </tr>
+                ))}
+                {!custRows.length && <tr><td colSpan="9" className="empty">No customers in this period.</td></tr>}
+              </tbody>
+            </table>
+          </div>
+        </>
       )}
 
       {tab === 'bookings' && (
