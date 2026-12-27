@@ -8,7 +8,8 @@ import { buildDemo, OLD_DEMO_PHONES } from './demo.js'
 import { PERMS, seedUsers, seedStaff } from './auth.js'
 import { SHOW_APP, SHOW_LANDING, HOME_HREF, waLink } from './config.js'
 import Landing from './Landing.jsx'
-import { F, downloadCSV } from './ui.jsx'
+import { F, downloadCSV, downloadXlsx } from './ui.jsx'
+import { docSheet } from './docSheets.js'
 import Login from './Login.jsx'
 import Inventory, { PurchaseModal, applyPurchase } from './Inventory.jsx'
 import Expenses from './Expenses.jsx'
@@ -475,8 +476,7 @@ function Editor({ job, setJob, shop, onBack, backLabel, onPrint, onPdf, page, jo
         <div className="pv-actions">
           <button className="btn primary" onClick={() => tryPrint(doc)}>Print / Save as PDF (A4)</button>
           <button className="btn" onClick={() => tryPrint('all')}>Print / PDF all 5</button>
-          <button className="btn" onClick={() => onPdf(doc)}>Download PDF</button>
-          <button className="btn" onClick={() => onPdf('all')}>Download all 5 (PDF)</button>
+          <button className="btn" onClick={() => onPdf(doc)}>{doc === 'invoice' ? 'Download PDF' : 'Download Excel'}</button>
           <a className="btn wa-btn" target="_blank" rel="noreferrer" href={waLink(waText(job, shop, page), waNumber(job.customer.phone))}>Send on WhatsApp</a>
           <span className="saved">Saved automatically</span>
         </div>
@@ -885,9 +885,10 @@ function DocList({ kind, jobs, go, onPrint, onPdf, onNew, onDelete, onPay }) {
         <select value={st} onChange={(e) => setSt(e.target.value)} style={{ width: 'auto' }}>
           {['All', ...STATUSES].map((s) => <option key={s}>{s}</option>)}
         </select>
-        <button className="btn" onClick={() => downloadCSV(m.plural.toLowerCase().replace(/\s+/g, '-') + '.csv',
-          ['No', 'Date', 'Customer', 'Phone', 'Vehicle', 'Service', 'Amount', 'Status', ...(m === DOC_META.invoice ? ['Paid', 'Balance', 'Payment', 'Billed by'] : [])],
-          rows.map((j) => [m.ref(j), String(m.date(j) || '').slice(0, 10), j.customer.name, j.customer.phone, j.vehicle.no, j.vehicle.service, m.amount(j) || 0, j.status, ...(m === DOC_META.invoice ? [paidOf(j), dueOf(j), payStatus(j), j.soldBy] : [])]))}>Download CSV</button>
+        {kind !== 'invoice' && <button className="btn" onClick={() => downloadXlsx(m.plural.replace(/\s+/g, '-') + '.xlsx',
+          [['No', 'Date', 'Customer', 'Phone', 'Vehicle', 'Service', 'Amount', 'Status'].map((h) => ({ value: h, fontWeight: 'bold' })),
+            ...rows.map((j) => [m.ref(j), String(m.date(j) || '').slice(0, 10), j.customer.name, j.customer.phone, j.vehicle.no, j.vehicle.service, Number(m.amount(j) || 0), j.status])],
+          [20, 14, 26, 16, 16, 22, 14, 14])}>Download Excel</button>}
         <button className="btn primary" onClick={onNew}>+ New {m.single}</button>
       </div>
       <div className="stats s3">
@@ -914,7 +915,7 @@ function DocList({ kind, jobs, go, onPrint, onPdf, onNew, onDelete, onPay }) {
                 <td className="acts" onClick={(e) => e.stopPropagation()}>
                   <button className="btn small primary" onClick={() => go(m.route, j.id)}>Open</button>
                   {m === DOC_META.invoice && <button className="btn small" onClick={() => onPay(j.id)}>Payment</button>}
-                  <button className="btn small" onClick={() => onPdf(j.id, kind)}>Download PDF</button>
+                  <button className="btn small" onClick={() => onPdf(j.id, kind)}>{kind === 'invoice' ? 'Download PDF' : 'Download Excel'}</button>
                   <button className="btn small" onClick={() => onPrint(j.id, kind)}>Print</button>
                   <button className="btn small danger" onClick={() => onDelete(j)}>Delete</button>
                 </td>
@@ -1095,7 +1096,7 @@ function CustomerDetail({ jobs, repId, go, onUpdate, onNewJob, onPrint, onPdf, o
                   <td className="acts" onClick={(e) => e.stopPropagation()}>
                     <button className="btn small primary" onClick={() => go(m.route, j.id)}>Open</button>
                     {m === DOC_META.invoice && <button className="btn small" onClick={() => onPay(j.id)}>Payment</button>}
-                    <button className="btn small" onClick={() => onPdf(j.id, tab)}>Download PDF</button>
+                    <button className="btn small" onClick={() => onPdf(j.id, tab)}>{tab === 'invoice' ? 'Download PDF' : 'Download Excel'}</button>
                     <button className="btn small" onClick={() => onPrint(j.id, tab)}>Print</button>
                     <button className="btn small danger" onClick={() => onDeleteJob(j)}>Delete</button>
                   </td>
@@ -1262,6 +1263,17 @@ export default function App() {
     const t = setTimeout(() => window.print(), 200)
     return () => { clearTimeout(t); window.removeEventListener('afterprint', done) }
   }, [printReq])
+  // Invoice -> PDF; Inventory Slip / Estimate / Job Card / Pre-Invoice -> Excel
+  const xlsxNow = async (id, mode) => {
+    const job = normJobs.find((j) => j.id === id)
+    if (!job) return
+    try {
+      const safe = (t) => String(t || '').replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '')
+      const { rows, widths } = docSheet(mode, job, shopFull)
+      await downloadXlsx(`${DOC_META[mode].single.replace(/\s+/g, '-')}-${safe(DOC_META[mode].ref(job))}-${safe(job.customer.name)}.xlsx`, rows, widths)
+    } catch (e) { window.alert('Could not create the Excel file.') }
+  }
+  const downloadDoc = (id, mode) => (mode === 'invoice' ? pdfNow(id, mode) : xlsxNow(id, mode))
   // ---- one-click PDF download (A4) ----
   const [pdfReq, setPdfReq] = useState(null)
   const pdfNow = (id, mode) => setPdfReq({ id, mode })
@@ -1351,7 +1363,7 @@ export default function App() {
           {pageOk && route.page === 'dashboard' && <Dashboard jobs={normJobs} go={go} onNewJob={() => setPick({ kind: 'slip' })} />}
           {pageOk && route.page === 'customers' && !route.id && <CustomersPage jobs={normJobs} go={go} onAdd={(base) => create(base)} />}
           {pageOk && route.page === 'customers' && route.id && (
-            <CustomerDetail jobs={normJobs} repId={route.id} go={go} onPrint={printNow} onPdf={pdfNow}
+            <CustomerDetail jobs={normJobs} repId={route.id} go={go} onPrint={printNow} onPdf={downloadDoc}
               onUpdate={(ids, customer) => { setJobs(jobs.map((j) => (ids.includes(j.id) ? { ...j, customer } : j))); toast('Customer details saved') }}
               onNewJob={(base) => create(base)}
               onDeleteJob={deleteJob}
@@ -1368,12 +1380,12 @@ export default function App() {
               onPay={setPayId} />
           )}
           {pageOk && docKey && !route.id && (
-            <DocList key={docKey} kind={docKey} jobs={normJobs} go={go} onPrint={printNow} onPdf={pdfNow} onDelete={deleteJob} onPay={setPayId} onNew={() => setPick({ kind: docKey })} />
+            <DocList key={docKey} kind={docKey} jobs={normJobs} go={go} onPrint={printNow} onPdf={downloadDoc} onDelete={deleteJob} onPay={setPayId} onNew={() => setPick({ kind: docKey })} />
           )}
           {pageOk && docKey && route.id && docJob && (
             <Editor key={docKey} page={docKey} job={docJob} jobs={normJobs} setJob={setJob} shop={shopFull} inv={inv} stock={stock} canPay={canPay} users={users} onAddStock={setStockForId}
               onSwitch={(id) => go(route.page, id)} onGo={(key) => go(DOC_META[key].route, docJob.id)}
-              backLabel={DOC_META[docKey].plural} onBack={() => go(route.page)} onPrint={(mode) => printNow(docJob.id, mode)} onPdf={(mode) => pdfNow(docJob.id, mode)} />
+              backLabel={DOC_META[docKey].plural} onBack={() => go(route.page)} onPrint={(mode) => printNow(docJob.id, mode)} onPdf={(mode) => downloadDoc(docJob.id, mode)} />
           )}
           {pageOk && docKey && route.id && !docJob && (
             <div className="page"><div className="card empty-card">This record was not found. <a href={'#/' + route.page}>← Back to {DOC_META[docKey].plural}</a></div></div>

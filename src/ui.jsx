@@ -44,3 +44,9 @@ export function downloadCSV(name, header, rows) {
   a.download = name
   a.click()
 }
+
+// Real .xlsx download (opens in Excel / Google Sheets). rows = 2D array; a cell can be a value or { value, fontWeight: 'bold' }.
+export async function downloadXlsx(fileName, rows, widths) {
+  const { default: writeXlsxFile } = await import('write-excel-file/browser')
+  await writeXlsxFile(rows, { columns: widths ? widths.map((w) => ({ width: w })) : undefined, worker: false }).toFile(fileName)
+}
