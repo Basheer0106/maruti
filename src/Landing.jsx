@@ -74,7 +74,6 @@ function EnquiryForm() {
         method: 'POST', headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ name: f.name, phone: f.phone, vehicle: f.vehicle, service: f.service, message: f.msg }),
       })
-      if (r.status >= 500 || r.status === 404) throw new Error('Failed to fetch')
       if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || 'Could not send')
       setSent(true)
     } catch (ex) {
