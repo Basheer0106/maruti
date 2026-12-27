@@ -515,3 +515,7 @@ td.okc, .okc { color: #1b6b35; } .badc { color: #b3141c; }
 .pick-row:first-child { border-top: 0; }
 .pk-name { display: flex; flex-direction: column; } .pk-price { text-align: right; font-weight: 700; }
 .short-line { background: #fff4f4; border-left: 4px solid #c0262d; padding: 10px 12px; border-radius: 6px; line-height: 1.6; }
+
+/* off-screen A4 pages used to make the PDF download */
+.pdf-root { position: fixed; left: -12000px; top: 0; width: 210mm; pointer-events: none; }
+@media print { .pdf-root { display: none !important; } }

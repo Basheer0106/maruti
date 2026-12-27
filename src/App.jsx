@@ -264,7 +264,7 @@ function waText(job, shop, page) {
 const TABS = ['Customer & Vehicle', 'Inventory Slip', 'Estimate', 'Job Card', 'Bill Items (Proforma / Invoice)']
 const TAB_DOC = ['slip', 'slip', 'estimate', 'jobcard', 'invoice']
 
-function Editor({ job, setJob, shop, onBack, backLabel, onPrint, page, jobs, onSwitch, onGo, inv, stock, canPay, users, onAddStock }) {
+function Editor({ job, setJob, shop, onBack, backLabel, onPrint, onPdf, page, jobs, onSwitch, onGo, inv, stock, canPay, users, onAddStock }) {
   const [short, setShort] = useState(null)
   const doc = page
   const linkItems = (rows) => rows.map((r) => {
@@ -475,6 +475,8 @@ function Editor({ job, setJob, shop, onBack, backLabel, onPrint, page, jobs, onS
         <div className="pv-actions">
           <button className="btn primary" onClick={() => tryPrint(doc)}>Print / Save as PDF (A4)</button>
           <button className="btn" onClick={() => tryPrint('all')}>Print / PDF all 5</button>
+          <button className="btn" onClick={() => onPdf(doc)}>Download PDF</button>
+          <button className="btn" onClick={() => onPdf('all')}>Download all 5 (PDF)</button>
           <a className="btn wa-btn" target="_blank" rel="noreferrer" href={waLink(waText(job, shop, page), waNumber(job.customer.phone))}>Send on WhatsApp</a>
           <span className="saved">Saved automatically</span>
         </div>
@@ -858,7 +860,7 @@ function NewJobModal({ jobs, onPick, onNewCustomer, onCancel, title }) {
 }
 
 /* ---------- Document list page (one per document type, all customers) ---------- */
-function DocList({ kind, jobs, go, onPrint, onNew, onDelete, onPay }) {
+function DocList({ kind, jobs, go, onPrint, onPdf, onNew, onDelete, onPay }) {
   const m = DOC_META[kind]
   const [q, setQ] = useState('')
   const [st, setSt] = useState('All')
@@ -912,6 +914,7 @@ function DocList({ kind, jobs, go, onPrint, onNew, onDelete, onPay }) {
                 <td className="acts" onClick={(e) => e.stopPropagation()}>
                   <button className="btn small primary" onClick={() => go(m.route, j.id)}>Open</button>
                   {m === DOC_META.invoice && <button className="btn small" onClick={() => onPay(j.id)}>Payment</button>}
+                  <button className="btn small" onClick={() => onPdf(j.id, kind)}>Download PDF</button>
                   <button className="btn small" onClick={() => onPrint(j.id, kind)}>Print</button>
                   <button className="btn small danger" onClick={() => onDelete(j)}>Delete</button>
                 </td>
@@ -976,7 +979,7 @@ function CustomersPage({ jobs, go, onAdd }) {
 }
 
 /* ---------- Customer profile: everything related to ONE customer ---------- */
-function CustomerDetail({ jobs, repId, go, onUpdate, onNewJob, onPrint, onDeleteCustomer, onDeleteJob, onPay }) {
+function CustomerDetail({ jobs, repId, go, onUpdate, onNewJob, onPrint, onPdf, onDeleteCustomer, onDeleteJob, onPay }) {
   const rep = jobs.find((j) => j.id === repId)
   const [draft, setDraft] = useState(rep?.customer)
   const [adding, setAdding] = useState(false)
@@ -1092,6 +1095,7 @@ function CustomerDetail({ jobs, repId, go, onUpdate, onNewJob, onPrint, onDelete
                   <td className="acts" onClick={(e) => e.stopPropagation()}>
                     <button className="btn small primary" onClick={() => go(m.route, j.id)}>Open</button>
                     {m === DOC_META.invoice && <button className="btn small" onClick={() => onPay(j.id)}>Payment</button>}
+                    <button className="btn small" onClick={() => onPdf(j.id, tab)}>Download PDF</button>
                     <button className="btn small" onClick={() => onPrint(j.id, tab)}>Print</button>
                     <button className="btn small danger" onClick={() => onDeleteJob(j)}>Delete</button>
                   </td>
@@ -1258,6 +1262,36 @@ export default function App() {
     const t = setTimeout(() => window.print(), 200)
     return () => { clearTimeout(t); window.removeEventListener('afterprint', done) }
   }, [printReq])
+  // ---- one-click PDF download (A4) ----
+  const [pdfReq, setPdfReq] = useState(null)
+  const pdfNow = (id, mode) => setPdfReq({ id, mode })
+  const pdfJob = pdfReq && normJobs.find((j) => j.id === pdfReq.id)
+  const pdfDocs = pdfJob ? (pdfReq.mode === 'all' ? DOCS : DOCS.filter((d) => d.key === pdfReq.mode)) : []
+  useEffect(() => {
+    if (!pdfReq || !pdfJob) return
+    ;(async () => {
+      try {
+        await new Promise((r) => setTimeout(r, 400))
+        await Promise.all([...document.querySelectorAll('.pdf-root img')].map((i) => (i.complete ? 0 : new Promise((r) => { i.onload = i.onerror = r }))))
+        const [{ default: html2canvas }, { jsPDF }] = await Promise.all([import('html2canvas'), import('jspdf')])
+        const pdf = new jsPDF({ unit: 'mm', format: 'a4' })
+        const sheets = [...document.querySelectorAll('.pdf-root .sheet')]
+        for (let i = 0; i < sheets.length; i++) {
+          const c = await html2canvas(sheets[i], { scale: 2, backgroundColor: '#ffffff', useCORS: true })
+          if (i) pdf.addPage()
+          pdf.addImage(c.toDataURL('image/jpeg', 0.95), 'JPEG', 0, 0, 210, 297)
+        }
+        const m = DOC_META[pdfReq.mode]
+        const ref = pdfReq.mode === 'all' ? pdfJob.jobcard.no : m.ref(pdfJob)
+        const label = pdfReq.mode === 'all' ? 'All-documents' : m.single.replace(/\s+/g, '-')
+        const safe = (t) => String(t || '').replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '')
+        pdf.save(`${label}-${safe(ref)}-${safe(pdfJob.customer.name)}.pdf`)
+      } catch (e) {
+        window.alert('Could not create the PDF. Use "Print / Save as PDF" instead.')
+      } finally { setPdfReq(null) }
+    })()
+    // eslint-disable-next-line
+  }, [pdfReq])
   const printJob = printReq && normJobs.find((j) => j.id === printReq.id)
   const printDocs = printJob ? (printReq.mode === 'all' ? DOCS : DOCS.filter((d) => d.key === printReq.mode)) : []
 
@@ -1317,7 +1351,7 @@ export default function App() {
           {pageOk && route.page === 'dashboard' && <Dashboard jobs={normJobs} go={go} onNewJob={() => setPick({ kind: 'slip' })} />}
           {pageOk && route.page === 'customers' && !route.id && <CustomersPage jobs={normJobs} go={go} onAdd={(base) => create(base)} />}
           {pageOk && route.page === 'customers' && route.id && (
-            <CustomerDetail jobs={normJobs} repId={route.id} go={go} onPrint={printNow}
+            <CustomerDetail jobs={normJobs} repId={route.id} go={go} onPrint={printNow} onPdf={pdfNow}
               onUpdate={(ids, customer) => { setJobs(jobs.map((j) => (ids.includes(j.id) ? { ...j, customer } : j))); toast('Customer details saved') }}
               onNewJob={(base) => create(base)}
               onDeleteJob={deleteJob}
@@ -1334,12 +1368,12 @@ export default function App() {
               onPay={setPayId} />
           )}
           {pageOk && docKey && !route.id && (
-            <DocList key={docKey} kind={docKey} jobs={normJobs} go={go} onPrint={printNow} onDelete={deleteJob} onPay={setPayId} onNew={() => setPick({ kind: docKey })} />
+            <DocList key={docKey} kind={docKey} jobs={normJobs} go={go} onPrint={printNow} onPdf={pdfNow} onDelete={deleteJob} onPay={setPayId} onNew={() => setPick({ kind: docKey })} />
           )}
           {pageOk && docKey && route.id && docJob && (
             <Editor key={docKey} page={docKey} job={docJob} jobs={normJobs} setJob={setJob} shop={shopFull} inv={inv} stock={stock} canPay={canPay} users={users} onAddStock={setStockForId}
               onSwitch={(id) => go(route.page, id)} onGo={(key) => go(DOC_META[key].route, docJob.id)}
-              backLabel={DOC_META[docKey].plural} onBack={() => go(route.page)} onPrint={(mode) => printNow(docJob.id, mode)} />
+              backLabel={DOC_META[docKey].plural} onBack={() => go(route.page)} onPrint={(mode) => printNow(docJob.id, mode)} onPdf={(mode) => pdfNow(docJob.id, mode)} />
           )}
           {pageOk && docKey && route.id && !docJob && (
             <div className="page"><div className="card empty-card">This record was not found. <a href={'#/' + route.page}>← Back to {DOC_META[docKey].plural}</a></div></div>
@@ -1374,6 +1408,9 @@ export default function App() {
         {toasts.map((t) => (
           <div key={t.id} className="toast">{t.msg}{t.action && <button onClick={() => { t.action.run(); setToasts((x) => x.filter((y) => y.id !== t.id)) }}>{t.action.label}</button>}</div>
         ))}
+      </div>
+      <div className="pdf-root">
+        {pdfDocs.map(({ key, C }) => <C key={key} job={pdfJob} shop={shopFull} />)}
       </div>
       <div className="print-root">
         {printDocs.map(({ key, C }) => <C key={key} job={printJob} shop={shopFull} />)}

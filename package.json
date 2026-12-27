@@ -11,6 +11,8 @@
     "package:hostinger": "node scripts/package-hostinger.mjs"
   },
   "dependencies": {
+    "html2canvas": "^1.4.1",
+    "jspdf": "^2.5.2",
     "react": "^18.3.1",
     "react-dom": "^18.3.1"
   },
