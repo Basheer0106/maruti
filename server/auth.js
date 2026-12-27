@@ -1,6 +1,7 @@
 // Password hashing (scrypt) and login sessions (random token in a cookie, only its hash is stored).
 import crypto from 'node:crypto'
 import { db } from './db.js'
+import { PERMS, permsOf } from './repo.js'
 
 export const hashPassword = (pw) => {
   const salt = crypto.randomBytes(16)
@@ -25,15 +26,16 @@ export function createSession(userId) {
 export const destroySession = (token) => token && db.prepare('DELETE FROM sessions WHERE token_hash = ?').run(sha(token))
 export const destroyUserSessions = (userId) => db.prepare('DELETE FROM sessions WHERE user_id = ?').run(userId)
 
-export const publicUser = (u) => ({ id: u.id, name: u.name, username: u.username, role: u.role, boss: u.boss || '', active: !!u.active, perms: JSON.parse(u.perms || '{}') })
+// A user row plus its permissions as { perm: true/false }.
+export const withPerms = (u) => ({ ...u, perms: permsOf(u.id) })
+export const publicUser = (u) => ({ id: u.id, name: u.name, username: u.username, role: u.role, boss: u.boss_id || '', active: !!u.active, perms: u.perms || permsOf(u.id) })
 
 export function userFromToken(token) {
   if (!token) return null
   db.prepare('DELETE FROM sessions WHERE expires_at < ?').run(Date.now())
   const row = db.prepare(`SELECT u.* FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ? AND s.expires_at > ?`).get(sha(token), Date.now())
-  return row && row.active ? row : null
+  return row && row.active ? withPerms(row) : null
 }
 
-// Everything the front end can ask for, by permission. Super admins may do everything.
-export const PERMS = ['dashboard', 'customers', 'jobs', 'slips', 'estimates', 'jobcards', 'proforma', 'invoices', 'payments', 'inventory', 'expenses', 'enquiries', 'reports', 'settings']
-export const can = (u, ...needed) => u.role === 'super' || needed.some((k) => JSON.parse(u.perms || '{}')[k])
+export { PERMS }
+export const can = (u, ...needed) => u.role === 'super' || needed.some((k) => u.perms?.[k])

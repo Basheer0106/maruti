@@ -4,7 +4,7 @@ React website + Node backend + SQLite database.
 
 - **Website / admin panel:** React (Vite), built into `dist/`.
 - **Backend:** one Node program (`server/index.js`, no extra packages) that serves the website and the API under `/api`.
-- **Database:** SQLite file `server/data/maruthi.db` (Node's built-in `node:sqlite`, needs **Node 22.5 or newer**).
+- **Database:** SQLite file `server/data/maruthi.db` (Node's built-in `node:sqlite`, needs **Node 22.5 or newer**), designed in **third normal form** – see [docs/database.md](docs/database.md).
 
 ## Run it on your computer
 
@@ -30,7 +30,7 @@ The first start creates two super admins: **admin1** and **admin2**, password **
 
 ## What the backend does
 - Login with username + password (scrypt hashed), login cookie is `HttpOnly`, 30 days. Disabled users and password resets log the user out at once. Login attempts are limited.
-- Every list (jobs, inventory, purchases, expenses, enquiries, users, settings) is stored in SQLite. The browser keeps a copy only while the page is open and sends changes to the server; other people's changes show up within about 15 seconds.
+- Everything is stored in normalized SQLite tables (customers, vehicles, jobs and their documents, payments, stock, purchases, expenses, users …). The browser keeps a copy only while the page is open and sends changes to the server; other people's changes show up within about 15 seconds.
 - Access areas ticked for a user are enforced **on the server** (reading and changing). Only super admins can manage users, download or restore backups.
 - Invoice / job card / estimate numbers are handed out by the server, so two staff never get the same number.
 - Website contact form: `POST /api/enquiries` (public, limited to a few per visitor); the admin panel reads them under Website enquiries.

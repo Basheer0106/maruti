@@ -7,22 +7,25 @@ import fs from 'node:fs'
 import path from 'node:path'
 import crypto from 'node:crypto'
 import { fileURLToPath } from 'node:url'
-import { COLLECTIONS, DB_PATH, db, getDoc, getSetting, listAll, remove, setSetting, transaction, upsert } from './db.js'
-import { can, checkPassword, createSession, destroySession, destroyUserSessions, hashPassword, publicUser, userFromToken, PERMS } from './auth.js'
+import { DB_PATH, db, legacy, transaction } from './db.js'
+import { COLLECTIONS, PERMS, clearAll, createUser, getCounters, getDoc, getShop, importLegacy, listAll, permsOf, putShop, raiseCounters, remove, setPerms, takeCounters, upsert } from './repo.js'
+import { can, checkPassword, createSession, destroySession, destroyUserSessions, hashPassword, publicUser, userFromToken, withPerms } from './auth.js'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const DIST = path.resolve(here, '../dist')
 const PORT = Number(process.env.PORT || 8787)
 const COOKIE = 'mm_sid'
 
-// ---------- first start: the two super admins ----------
+// ---------- first start: move old data over, then make sure the two super admins exist ----------
+if (legacy) {
+  transaction(() => importLegacy(legacy))
+  console.log(`Moved the earlier database into the new normalized tables (${legacy.jobs.length} jobs, ${legacy.users.length} users).`)
+}
 const DEFAULT_PW = process.env.ADMIN_PASSWORD || 'Maruthi@123'
 if (db.prepare('SELECT COUNT(*) AS n FROM users').get().n === 0) {
-  const all = Object.fromEntries(PERMS.map((k) => [k, true]))
-  const ins = db.prepare('INSERT INTO users (id, username, name, role, boss, active, perms, pw, created_at) VALUES (?, ?, ?, ?, ?, 1, ?, ?, ?)')
   const now = new Date().toISOString()
-  ins.run('super1', 'admin1', 'Super Admin 1', 'super', '', JSON.stringify(all), hashPassword(DEFAULT_PW), now)
-  ins.run('super2', 'admin2', 'Super Admin 2', 'super', '', JSON.stringify(all), hashPassword(DEFAULT_PW), now)
+  createUser({ id: 'super1', username: 'admin1', name: 'Super Admin 1', role: 'super', pw: hashPassword(DEFAULT_PW), created_at: now })
+  createUser({ id: 'super2', username: 'admin2', name: 'Super Admin 2', role: 'super', pw: hashPassword(DEFAULT_PW), created_at: now })
   console.log('Created super admins admin1 and admin2.' + (process.env.ADMIN_PASSWORD ? '' : ` Default password is "${DEFAULT_PW}" – change it after the first login.`))
 }
 
@@ -94,7 +97,7 @@ async function api(req, res, url) {
     if (!u.active) bad('This account is disabled. Ask a super admin.', 403)
     attempts.delete(key)
     const token = createSession(u.id)
-    return send(res, 200, { user: publicUser(u) }, { 'set-cookie': setCookie(req, token, 30 * 86400) })
+    return send(res, 200, { user: publicUser(withPerms(u)) }, { 'set-cookie': setCookie(req, token, 30 * 86400) })
   }
   if (p[0] === 'logout' && m === 'POST') {
     destroySession(cookies(req)[COOKIE])
@@ -127,16 +130,16 @@ async function api(req, res, url) {
   // users (list for everyone logged in, changes for super admins only)
   if (p[0] === 'users') {
     if (m === 'GET' && !p[1]) {
-      const rows = db.prepare('SELECT * FROM users ORDER BY rowid').all()
-      return send(res, 200, rows.map((u) => (me.role === 'super' ? publicUser(u) : { id: u.id, name: u.name, role: u.role, boss: u.boss || '', active: !!u.active })))
+      const list = db.prepare('SELECT * FROM users ORDER BY rowid').all()
+      return send(res, 200, list.map((u) => (me.role === 'super' ? publicUser(withPerms(u)) : { id: u.id, name: u.name, role: u.role, boss: u.boss_id || '', active: !!u.active })))
     }
     if (me.role !== 'super') bad('Only a super admin can do this.', 403)
     const fields = (b, existing) => {
       const name = clean(b.name, 80), username = clean(b.username, 40).replace(/\s/g, '')
       if (!name || !username) bad('Name and username are required.')
-      const perms = {}
-      PERMS.forEach((k) => { perms[k] = !!(b.perms && b.perms[k]) })
-      return { name, username, perms, boss: clean(b.boss, 64), active: existing?.role === 'super' ? 1 : b.active === false ? 0 : 1 }
+      const boss = clean(b.boss, 64)
+      if (boss && !db.prepare("SELECT 1 FROM users WHERE id = ? AND role = 'super'").get(boss)) bad('Reports-to must be a super admin.')
+      return { name, username, perms: b.perms || {}, boss: boss || null, active: existing?.role === 'super' ? 1 : b.active === false ? 0 : 1 }
     }
     if (m === 'POST' && !p[1]) {
       const b = await readBody(req)
@@ -144,9 +147,8 @@ async function api(req, res, url) {
       if (String(b.password ?? '').length < 6) bad('Password must be at least 6 characters.')
       if (db.prepare('SELECT 1 FROM users WHERE username = ?').get(f.username)) bad('That username is already used.', 409)
       const id = crypto.randomUUID()
-      db.prepare('INSERT INTO users (id, username, name, role, boss, active, perms, pw, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
-        .run(id, f.username, f.name, 'staff', f.boss, f.active, JSON.stringify(f.perms), hashPassword(String(b.password)), new Date().toISOString())
-      return send(res, 201, publicUser(db.prepare('SELECT * FROM users WHERE id = ?').get(id)))
+      transaction(() => createUser({ id, username: f.username, name: f.name, role: 'staff', boss: f.boss, active: f.active, perms: f.perms, pw: hashPassword(String(b.password)) }))
+      return send(res, 201, publicUser(withPerms(db.prepare('SELECT * FROM users WHERE id = ?').get(id))))
     }
     if (p[1] && (m === 'PUT' || m === 'DELETE')) {
       const u = db.prepare('SELECT * FROM users WHERE id = ?').get(p[1])
@@ -159,47 +161,36 @@ async function api(req, res, url) {
       const b = await readBody(req)
       const f = fields(b, u)
       if (db.prepare('SELECT 1 FROM users WHERE username = ? AND id <> ?').get(f.username, u.id)) bad('That username is already used.', 409)
-      const perms = u.role === 'super' ? Object.fromEntries(PERMS.map((k) => [k, true])) : f.perms
-      db.prepare('UPDATE users SET username = ?, name = ?, boss = ?, active = ?, perms = ? WHERE id = ?').run(f.username, f.name, u.role === 'super' ? '' : f.boss, f.active, JSON.stringify(perms), u.id)
+      transaction(() => {
+        db.prepare('UPDATE users SET username = ?, name = ?, boss_id = ?, active = ? WHERE id = ?').run(f.username, f.name, u.role === 'super' ? null : f.boss, f.active, u.id)
+        if (u.role !== 'super') setPerms(u.id, f.perms)
+      })
       if (b.password) {
         if (String(b.password).length < 6) bad('Password must be at least 6 characters.')
         db.prepare('UPDATE users SET pw = ? WHERE id = ?').run(hashPassword(String(b.password)), u.id)
         destroyUserSessions(u.id)
       }
       if (!f.active) destroyUserSessions(u.id)
-      return send(res, 200, publicUser(db.prepare('SELECT * FROM users WHERE id = ?').get(u.id)))
+      return send(res, 200, publicUser(withPerms(db.prepare('SELECT * FROM users WHERE id = ?').get(u.id))))
     }
   }
 
   // settings (the shop details + running numbers)
   if (p[0] === 'settings' && !p[1]) {
-    if (m === 'GET') return send(res, 200, getSetting('shop'))
+    if (m === 'GET') return send(res, 200, getShop())
     if (m === 'PUT') {
       const b = await readBody(req)
       if (!b || typeof b !== 'object') bad('Bad settings')
-      const old = getSetting('shop') || {}
-      if (can(me, 'settings')) { setSetting('shop', b); return send(res, 200, { ok: true }) }
-      // other staff may only raise the running numbers
-      const c = { ...(old.counters || {}) }
-      Object.entries(b.counters || {}).forEach(([k, v]) => { c[k] = Math.max(Number(c[k]) || 0, Number(v) || 0) })
-      setSetting('shop', { ...old, counters: c })
+      if (can(me, 'settings')) { transaction(() => putShop(b)); return send(res, 200, { ok: true }) }
+      raiseCounters(b.counters) // other staff may only raise the running numbers
       return send(res, 200, { ok: true })
     }
   }
   // take the next document numbers (never gives the same number twice)
-  if (p[0] === 'counters' && p[1] === 'take' && m === 'POST') {
-    const out = transaction(() => {
-      const shop = getSetting('shop') || {}
-      const c = { es: 1, jc: 1, inv: 1, ...(shop.counters || {}) }
-      const given = { ...c }
-      setSetting('shop', { ...shop, counters: { es: c.es + 1, jc: c.jc + 1, inv: c.inv + 1 } })
-      return given
-    })
-    return send(res, 200, out)
-  }
+  if (p[0] === 'counters' && p[1] === 'take' && m === 'POST') return send(res, 200, transaction(() => takeCounters()))
 
   // jobs / items / purchases / expenses
-  if (p[0] === 'data' && COLLECTIONS[p[1]]) {
+  if (p[0] === 'data' && COLLECTIONS[p[1]] && Object.hasOwn(READ, p[1])) {
     const name = p[1]
     if (m === 'GET' && !p[2]) {
       if (!can(me, ...READ[name])) bad('No access', 403)
@@ -244,19 +235,19 @@ async function api(req, res, url) {
   // backup / restore (super admins)
   if (p[0] === 'backup' && m === 'GET') {
     if (me.role !== 'super') bad('Only a super admin can do this.', 403)
-    return send(res, 200, { version: 1, shop: getSetting('shop'), jobs: listAll('jobs'), inventory: { items: listAll('items'), purchases: listAll('purchases') }, expenses: listAll('expenses') })
+    return send(res, 200, { version: 1, shop: getShop(), jobs: listAll('jobs'), inventory: { items: listAll('items'), purchases: listAll('purchases') }, expenses: listAll('expenses') })
   }
   if (p[0] === 'restore' && m === 'POST') {
     if (me.role !== 'super') bad('Only a super admin can do this.', 403)
     const b = await readBody(req, 50_000_000)
     if (!Array.isArray(b.jobs)) bad('Not a valid backup file.')
     transaction(() => {
-      Object.keys(COLLECTIONS).forEach((n) => db.exec(`DELETE FROM ${COLLECTIONS[n].table}`))
+      Object.keys(COLLECTIONS).forEach((n) => clearAll(n))
       b.jobs.filter((d) => idOk(d?.id)).forEach((d) => upsert('jobs', d))
       ;(b.inventory?.items || []).filter((d) => idOk(d?.id)).forEach((d) => upsert('items', d))
       ;(b.inventory?.purchases || []).filter((d) => idOk(d?.id)).forEach((d) => upsert('purchases', d))
       ;(b.expenses || []).filter((d) => idOk(d?.id)).forEach((d) => upsert('expenses', d))
-      if (b.shop && typeof b.shop === 'object') setSetting('shop', b.shop)
+      if (b.shop && typeof b.shop === 'object') putShop(b.shop)
     })
     return send(res, 200, { ok: true })
   }
