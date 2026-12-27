@@ -31,3 +31,11 @@ Do not put the key in a `VITE_` variable on a public site: that would publish it
 
 Enquiries are stored as JSON (local: `server/data/enquiries.json`, back it up). Visitors can send 5 enquiries per 10 minutes.
 
+
+
+## Your own domain (maruthimotors.com + admin.maruthimotors.com)
+No settings needed in the code: on a custom domain the main address shows only the landing page and `admin.` (or `billing.`) shows only the login + admin panel.
+1. Vercel > your project > Settings > Domains: add `maruthimotors.com`, `www.maruthimotors.com` and `admin.maruthimotors.com`.
+2. At your domain registrar add the DNS records Vercel shows (normally `A  @  76.76.21.21` and `CNAME  www` and `CNAME  admin` -> `cname.vercel-dns.com`).
+3. Wait for Vercel to show "Valid Configuration" (a few minutes up to a few hours).
+Note: admin data (customers, bills, users) is stored in the browser of the address it was entered on, so data entered on `*.vercel.app` will not appear on `admin.maruthimotors.com`. Use Settings > Download backup and Restore backup to move it.
