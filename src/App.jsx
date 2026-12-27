@@ -1297,6 +1297,7 @@ function Panel({ me, route, onLogout }) {
               {SHOW_LANDING && <a href={HOME_HREF}>View website</a>}
             </div>
           </div>
+          <div className="side-made">Made by <b>Deep Web Studio</b></div>
         </aside>
         {menu && <div className="side-bg" onClick={() => setMenu(false)} />}
 
