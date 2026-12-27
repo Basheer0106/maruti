@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { LOGIN_HREF, SHOP_PHONES, API_URL, waLink } from './config.js'
+import { SHOP_PHONES, API_URL, waLink } from './config.js'
 
 export function WhatsAppButton({ text = 'Hello Maruthi Motors, I need help with my car.' }) {
   return (
@@ -116,7 +116,6 @@ function EnquiryForm() {
 }
 
 export default function Landing() {
-  const loginHref = LOGIN_HREF
   return (
     <div className="landing">
       <header className="l-nav">
@@ -214,7 +213,6 @@ export default function Landing() {
           <span>© {new Date().getFullYear()} Maruthi Motors. All Rights Reserved.</span>
           <span>Drive Safe. Drive Happy.</span>
           <span className="l-made">Made by <b>Deep Web Studio</b></span>
-          <a href={loginHref}>Staff login</a>
         </div>
       </footer>
     </div>
