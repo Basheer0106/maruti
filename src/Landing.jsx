@@ -212,6 +212,7 @@ export default function Landing() {
           <span className="l-made">Made by <a href="https://deepwebstudio.dev/" target="_blank" rel="noopener noreferrer"><b>Deep Web Studio</b></a></span>
         </div>
       </footer>
+      <WhatsAppButton text="Hello Maruthi Motors, I need help with my car." />
     </div>
   )
 }
