@@ -67,13 +67,16 @@ function BankAndTerms({ shop, job, due }) {
           <b className="bt-title">Bank Details</b>
           <div className="bt-body">
             {link && (
-              <div className="bt-qr"><UpiQr text={link} /><span className="upi-badge">UPI · SCAN TO PAY</span></div>
+              <div className="bt-qr"><UpiQr text={link} /><span className="upi-badge">
+                <svg className="upi-mark" viewBox="0 0 44 18" aria-hidden="true"><text x="0" y="14" fontSize="15" fontWeight="800" fontStyle="italic" fontFamily="Arial, sans-serif" fill="#4a4a4a">UP</text><text x="21" y="14" fontSize="15" fontWeight="800" fontStyle="italic" fontFamily="Arial, sans-serif" fill="#4a4a4a">I</text><path d="M29 2.5 36 9l-7 6.5z" fill="#e8751a" /><path d="M35 2.5 42 9l-7 6.5z" fill="#1b9a4a" /></svg>
+                <span className="upi-scan">SCAN TO PAY</span>
+              </span></div>
             )}
             <div className="bt-lines">
-              <div>Name : {[b.bankName, b.branch].filter(Boolean).join(', ')}</div>
-              <div>Account No. : {b.accountNo}{b.accountType ? ` (${b.accountType})` : ''}</div>
-              <div>IFSC code : {b.ifsc}</div>
               <div>Account holder's name : {b.accountName}</div>
+              <div>Account No. : {b.accountNo}</div>
+              <div>IFSC code : {b.ifsc}</div>
+              <div>Name : {[b.bankName, b.branch].filter(Boolean).join(', ')}</div>
               {upi && <div>UPI ID : {upi}</div>}
             </div>
           </div>
