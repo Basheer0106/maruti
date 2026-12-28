@@ -586,3 +586,14 @@ td.okc, .okc { color: #1b6b35; } .badc { color: #b3141c; }
 .l-foot-brand img { height: 92px; margin-bottom: 0; }
 @media (max-width: 700px) { .l-brand img { height: 40px; } }
 @media (max-width: 520px) { .l-brand img { height: 38px; } }
+
+/* ---- transparent logo: no badge; a soft light edge keeps the black parts visible on dark areas ---- */
+.l-brand img, .l-foot-brand img, .side-brand img {
+  background: none; padding: 0; border-radius: 0;
+  filter: drop-shadow(0 0 1.5px rgba(255, 255, 255, .8)) drop-shadow(0 0 7px rgba(255, 255, 255, .22));
+}
+.side-brand img { width: 78px; height: auto; }
+.l-brand img { height: 52px; }
+.l-foot-brand img { height: 96px; }
+@media (max-width: 700px) { .l-brand img { height: 42px; } }
+@media (max-width: 520px) { .l-brand img { height: 40px; } }
