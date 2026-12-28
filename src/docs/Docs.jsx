@@ -59,7 +59,9 @@ function BankAndTerms({ shop, job, due }) {
   const lines = String(shop.terms || '').split('\n').map((x) => x.trim()).filter(Boolean)
   const hasBank = b.accountNo || b.ifsc
   const upi = String(b.upiId || '').trim()
-  const link = upi ? `upi://pay?pa=${upi}&pn=${encodeURIComponent(b.accountName || shop.shopName || '')}&cu=INR${due > 0 ? '&am=' + due : ''}&tn=${encodeURIComponent('Invoice ' + (job.bill.invoiceNo || ''))}` : ''
+  // UPI ID if the shop has one; otherwise pay straight to the bank account (account number + IFSC)
+  const payTo = upi || (b.accountNo && b.ifsc ? `${String(b.accountNo).trim()}@${String(b.ifsc).trim().toUpperCase()}.ifsc.npci` : '')
+  const link = payTo ? `upi://pay?pa=${payTo}&pn=${encodeURIComponent(b.accountName || shop.shopName || '')}&cu=INR${due > 0 ? '&am=' + due : ''}&tn=${encodeURIComponent('Invoice ' + (job.bill.invoiceNo || ''))}` : ''
   return (
     <div className="bt">
       {hasBank && (
