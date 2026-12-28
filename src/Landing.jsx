@@ -119,8 +119,7 @@ export default function Landing() {
     <div className="landing">
       <header className="l-nav">
         <a className="l-brand" href="#/">
-          <img src="/logo-dark.png" alt="" />
-          <span><b>MARUTHI MOTORS</b><small>MULTI BRAND CAR SERVICE &amp; REPAIR</small></span>
+          <img src="/logo.png" alt="Maruthi Motors – multi brand car service and repair" />
         </a>
         <nav>
           <a className="on" onClick={jump('home')} href="#/">Home</a>
@@ -193,9 +192,7 @@ export default function Landing() {
       <footer id="contact" className="l-foot2">
         <div className="l-foot-grid">
           <div className="l-foot-brand">
-            <img src="/logo-dark.png" alt="" />
-            <b>MARUTHI MOTORS</b>
-            <small>MULTI BRAND CAR SERVICE &amp; REPAIR</small>
+            <img src="/logo.png" alt="Maruthi Motors – multi brand car service and repair" />
           </div>
           <div>
             <h4>Quick Links</h4>

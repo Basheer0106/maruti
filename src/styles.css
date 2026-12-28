@@ -576,3 +576,13 @@ td.okc, .okc { color: #1b6b35; } .badc { color: #b3141c; }
   .l-foot-grid { grid-template-columns: 1fr 1fr; }
   .l-foot-brand { grid-column: 1 / -1; }
 }
+
+/* ---- new logo (white background, so it sits on a white badge on dark areas) ---- */
+.dh-logo { height: 19mm; width: auto; max-width: 34mm; }
+.side-brand img { width: 84px; padding: 4px 5px; }
+.login-card img { width: 170px; }
+.l-brand img, .l-foot-brand img { background: #fff; border-radius: 10px; padding: 4px 8px; width: auto; }
+.l-brand img { height: 48px; }
+.l-foot-brand img { height: 92px; margin-bottom: 0; }
+@media (max-width: 700px) { .l-brand img { height: 40px; } }
+@media (max-width: 520px) { .l-brand img { height: 38px; } }
