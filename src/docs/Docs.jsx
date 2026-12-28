@@ -54,14 +54,14 @@ function UpiQr({ text }) {
 }
 
 // Bank details (left) and terms & conditions (right), side by side on the invoice
-function BankAndTerms({ shop, job, due }) {
+function BankAndTerms({ shop, job, due, note }) {
   const b = shop.bank || {}
   const lines = String(shop.terms || '').split('\n').map((x) => x.trim()).filter(Boolean)
   const hasBank = b.accountNo || b.ifsc
   const upi = String(b.upiId || '').trim()
   // UPI ID if the shop has one; otherwise pay straight to the bank account (account number + IFSC)
   const payTo = upi || (b.accountNo && b.ifsc ? `${String(b.accountNo).trim()}@${String(b.ifsc).trim().toUpperCase()}.ifsc.npci` : '')
-  const link = payTo ? `upi://pay?pa=${payTo}&pn=${encodeURIComponent(b.accountName || shop.shopName || '')}&cu=INR${due > 0 ? '&am=' + due : ''}&tn=${encodeURIComponent('Invoice ' + (job.bill.invoiceNo || ''))}` : ''
+  const link = payTo ? `upi://pay?pa=${payTo}&pn=${encodeURIComponent(b.accountName || shop.shopName || '')}&cu=INR${due > 0 ? '&am=' + due : ''}&tn=${encodeURIComponent(note || '')}` : ''
   return (
     <div className="bt">
       {hasBank && (
@@ -328,7 +328,7 @@ export function Estimate({ job, shop }) {
         </table>
       </div>
       <div className="words">{amountInWords(t.net)}</div>
-      <Terms shop={shop} />
+      <BankAndTerms shop={shop} job={job} due={0} note={'Estimate ' + job.estimate.no} />
       <Sign left="Customer Sign" right="Authorised Sign" />
     </div>
   )
@@ -565,7 +565,7 @@ export function BillDoc({ job, shop, kind }) {
       </div>
       <div className="words">{amountInWords(t.net)}</div>
       {!isInv && <p className="fine">I certify that work has been done to my satisfaction and that I have taken delivery of the vehicle.</p>}
-      {isInv ? <BankAndTerms shop={shop} job={job} due={Math.max(0, t.net - paidOf(job))} /> : <Terms shop={shop} />}
+      <BankAndTerms shop={shop} job={job} due={Math.max(0, t.net - paidOf(job))} note={(isInv ? 'Invoice ' + b.invoiceNo : 'Pre-invoice ' + j.no)} />
       <Sign left="Customer Sign" right="Authorised Sign" />
     </div>
   )
