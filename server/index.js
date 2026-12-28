@@ -9,6 +9,7 @@ import crypto from 'node:crypto'
 import { fileURLToPath } from 'node:url'
 import { DB_PATH, db, legacy, transaction } from './db.js'
 import { COLLECTIONS, PERMS, clearAll, createUser, getCounters, getDoc, getShop, importLegacy, listAll, permsOf, putShop, raiseCounters, remove, setPerms, takeCounters, upsert } from './repo.js'
+import { backupPath, createBackup, deleteBackup, isBackupName, listBackups, startAutoBackup } from './backup.js'
 import { can, checkPassword, createSession, destroySession, destroyUserSessions, hashPassword, publicUser, userFromToken, withPerms } from './auth.js'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
@@ -232,7 +233,22 @@ async function api(req, res, url) {
     if (m === 'DELETE' && idOk(p[1])) { db.prepare('DELETE FROM enquiries WHERE id = ?').run(p[1]); return send(res, 200, { ok: true }) }
   }
 
-  // backup / restore (super admins)
+  // database backups (super admins): list, make one now, download, delete
+  if (p[0] === 'backups') {
+    if (me.role !== 'super') bad('Only a super admin can do this.', 403)
+    if (m === 'GET' && !p[1]) return send(res, 200, listBackups())
+    if (m === 'POST' && !p[1]) return send(res, 201, await createBackup('manual'))
+    if (p[1] && !isBackupName(p[1])) bad('Not found', 404)
+    if (m === 'GET' && p[1]) {
+      const file = backupPath(p[1])
+      if (!fs.existsSync(file)) bad('Not found', 404)
+      res.writeHead(200, { 'content-type': 'application/octet-stream', 'content-length': fs.statSync(file).size, 'content-disposition': `attachment; filename="${p[1]}"`, 'cache-control': 'no-store' })
+      return fs.createReadStream(file).pipe(res)
+    }
+    if (m === 'DELETE' && p[1]) { deleteBackup(p[1]); return send(res, 200, { ok: true }) }
+  }
+
+  // backup / restore as a JSON file (super admins)
   if (p[0] === 'backup' && m === 'GET') {
     if (me.role !== 'super') bad('Only a super admin can do this.', 403)
     return send(res, 200, { version: 1, shop: getShop(), jobs: listAll('jobs'), inventory: { items: listAll('items'), purchases: listAll('purchases') }, expenses: listAll('expenses') })
@@ -285,4 +301,4 @@ http.createServer(async (req, res) => {
   }
   if (req.method !== 'GET' && req.method !== 'HEAD') { res.writeHead(405); return res.end() }
   serveFile(req, res, url)
-}).listen(PORT, () => console.log(`Maruthi Motors running on http://localhost:${PORT}  (database: ${DB_PATH})`))
+}).listen(PORT, () => { console.log(`Maruthi Motors running on http://localhost:${PORT}  (database: ${DB_PATH})`); startAutoBackup() })

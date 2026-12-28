@@ -619,14 +619,46 @@ function Settings({ shop, setShop, jobs, setJobs, inv, setInv, expenses, setExpe
           <span className="hint">Demo data is only for trying the app out.</span>
         </div>
       </Section>
-      <Section title="Backup">
-        <div className="span3 row-gap">
-          <button className="btn" onClick={exportData}>Download backup (.json)</button>
-          <label className="btn">Restore backup<input type="file" accept=".json" hidden onChange={(e) => e.target.files[0] && importData(e.target.files[0])} /></label>
-          <span className="hint">Data is saved in the server database. Download a backup now and then.</span>
-        </div>
-      </Section>
+      <BackupPanel toast={toast} exportData={exportData} importData={importData} />
     </div>
+  )
+}
+
+/* ---------- Database backups (Settings) ---------- */
+function BackupPanel({ toast, exportData, importData }) {
+  const [list, setList] = useState(null)
+  const [busy, setBusy] = useState(false)
+  const load = () => api.backups().then(setList).catch(() => setList([]))
+  useEffect(() => { load() }, [])
+  const now = async () => { setBusy(true); try { const b = await api.createBackupNow(); toast('Backup saved: ' + b.name); await load() } catch (e) { toast(e.message) } setBusy(false) }
+  const del = async (n) => { if (!window.confirm('Delete backup ' + n + '?')) return; try { await api.deleteBackupFile(n); await load() } catch (e) { toast(e.message) } }
+  const kb = (n) => (n > 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB')
+  const when = (iso) => new Date(iso).toLocaleString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })
+  return (
+    <section className="card">
+      <div className="card-h"><h3>Backup of the database</h3></div>
+      <p className="hint">The server saves a full copy of the database by itself once a day (the last 30 are kept). You can also make one now and download any copy to keep it somewhere safe.</p>
+      <div className="row-gap" style={{ margin: '10px 0' }}>
+        <button className="btn primary" disabled={busy} onClick={now}>{busy ? 'Saving…' : 'Backup now'}</button>
+        <button className="btn" onClick={exportData}>Download as JSON</button>
+        <label className="btn">Restore from JSON<input type="file" accept=".json" hidden onChange={(e) => e.target.files[0] && importData(e.target.files[0])} /></label>
+      </div>
+      <div className="tbl">
+        <table>
+          <thead><tr><th>Saved on</th><th>File</th><th>Type</th><th className="r">Size</th><th></th></tr></thead>
+          <tbody>
+            {(list || []).map((b) => (
+              <tr key={b.name}>
+                <td className="nw">{when(b.createdAt)}</td><td className="sub">{b.name}</td><td>{b.kind}</td><td className="r">{kb(b.size)}</td>
+                <td className="acts"><a className="btn small primary" href={'/api/backups/' + b.name}>Download</a><button className="btn small danger" onClick={() => del(b.name)}>Delete</button></td>
+              </tr>
+            ))}
+            {list && !list.length && <tr><td colSpan="5" className="empty">No backups yet.</td></tr>}
+          </tbody>
+        </table>
+      </div>
+      <p className="hint" style={{ marginTop: 8 }}>To put a database backup back: stop the server, run <b>npm run restore -- file-name</b>, then start it again (the old database is kept next to it as “.before-restore”).</p>
+    </section>
   )
 }
 

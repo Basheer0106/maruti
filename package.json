@@ -9,7 +9,9 @@
     "preview": "vite preview",
     "server": "node --disable-warning=ExperimentalWarning server/index.js",
     "start": "node --disable-warning=ExperimentalWarning server/index.js",
-    "seed:demo": "node --disable-warning=ExperimentalWarning server/seed-demo.js"
+    "seed:demo": "node --disable-warning=ExperimentalWarning server/seed-demo.js",
+    "backup": "node --disable-warning=ExperimentalWarning server/backup-cli.js backup",
+    "restore": "node --disable-warning=ExperimentalWarning server/backup-cli.js restore"
   },
   "dependencies": {
     "html2canvas": "^1.4.1",

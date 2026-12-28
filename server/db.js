@@ -2,11 +2,10 @@
 import { DatabaseSync } from 'node:sqlite'
 import fs from 'node:fs'
 import path from 'node:path'
-import { fileURLToPath } from 'node:url'
 import { LOOKUPS, SCHEMA } from './schema.js'
+import { DB_PATH } from './paths.js'
 
-const here = path.dirname(fileURLToPath(import.meta.url))
-export const DB_PATH = process.env.DB_PATH || path.join(here, 'data', 'maruthi.db')
+export { DB_PATH }
 fs.mkdirSync(path.dirname(DB_PATH), { recursive: true })
 
 export const db = new DatabaseSync(DB_PATH)

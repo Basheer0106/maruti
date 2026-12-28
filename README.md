@@ -45,9 +45,11 @@ Example Caddy: `maruthimotors.com, www.maruthimotors.com, admin.maruthimotors.co
 
 Plain shared hosting that cannot run Node (and Vercel/Netlify, which have no permanent disk for SQLite) will not work for this version.
 
-## Backups
-- Copy `server/data/maruthi.db` (stop the server first, or copy the `-wal` file too), or
-- Settings > **Download backup (.json)** / **Restore backup** (super admins).
+## Backups of the database
+- **Automatic:** the server saves a full, consistent copy of the database once a day (first one right after it starts) into `server/data/backups/` and keeps the newest 30 (`BACKUP_DIR`, `BACKUP_KEEP` to change).
+- **In the app:** Settings > *Backup of the database* (super admins): **Backup now**, **Download** any copy (a normal SQLite `.db` file), **Delete**, plus *Download as JSON* / *Restore from JSON* for moving data between systems.
+- **Command line:** `npm run backup` makes one now. To put one back, **stop the server**, run `npm run restore -- maruthi-2026-12-28-1012.db` (or a full path) and start the server again; the database you had before is kept next to it as `maruthi.db.before-restore`.
+- Keep a copy somewhere else too (another disk, cloud drive): backups in the same folder do not help if the whole machine is lost.
 
 ## Downloads
 - Invoices: PDF. Inventory Slip, Estimate, Job Card, Pre-Invoice: Excel built from `public/templates/maruthi-template.xlsx`.

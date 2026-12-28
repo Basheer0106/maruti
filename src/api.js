@@ -41,6 +41,9 @@ export const api = {
   enquiries: () => call('GET', '/enquiries'),
   setEnquiryStatus: (id, status) => call('PATCH', '/enquiries/' + id, { status }),
   deleteEnquiry: (id) => call('DELETE', '/enquiries/' + id),
+  backups: () => call('GET', '/backups'),
+  createBackupNow: () => call('POST', '/backups', {}),
+  deleteBackupFile: (name) => call('DELETE', '/backups/' + name),
   backup: () => call('GET', '/backup'),
   restore: (data) => call('POST', '/restore', data),
 }
