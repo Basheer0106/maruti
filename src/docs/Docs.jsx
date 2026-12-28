@@ -417,7 +417,7 @@ export function BillDoc({ job, shop, kind }) {
   const { customer: c, vehicle: v, jobcard: j, bill: b } = job
   const t = calcBill(b, c.state)
   const isInv = kind === 'invoice'
-  const parts = pad(t.partRows.filter((r) => r.desc || num(r.qty) || num(r.rate)), 7, () => ({}))
+  const parts = pad(t.partRows.filter((r) => r.desc || num(r.qty) || num(r.rate)), isInv ? 6 : 7, () => ({}))
   const labour = pad(b.labour.filter((r) => r.desc || num(r.amount)), 3, () => ({}))
   const pct = num(b.taxPct)
   const name = [c.title, c.name].filter(Boolean).join(' ')
