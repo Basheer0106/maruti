@@ -1,3 +1,4 @@
+import QRCode from 'qrcode'
 import { ACCESSORIES, amountInWords, calcBill, calcEstimate, fmtDate, fmtDateTime, money, num, paidOf } from '../utils.js'
 
 const pad = (arr, n, make) => {
@@ -38,22 +39,52 @@ const Sign = ({ left = 'Customer Signature', right = 'Authorised Signature' }) =
   </div>
 )
 
-function BankBox({ shop }) {
-  const b = shop.bank
-  if (!b || !(b.accountNo || b.ifsc)) return null
+// scan-to-pay QR code drawn as SVG (needs the shop's UPI ID in Settings)
+function UpiQr({ text }) {
+  const q = QRCode.create(text, { errorCorrectionLevel: 'M' })
+  const n = q.modules.size
+  let path = ''
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (q.modules.get(y, x)) path += `M${x} ${y}h1v1h-1z`
   return (
-    <div className="bankbox">
-      <b>Bank details</b>
-      <div>
-        {b.accountName && <span>A/c name: <b>{b.accountName}</b></span>}
-        {b.bankName && <span>Bank: <b>{b.bankName}</b></span>}
-        {b.branch && <span>Branch: <b>{b.branch}</b></span>}
-      </div>
-      <div>
-        {b.accountNo && <span>A/c no: <b>{b.accountNo}</b></span>}
-        {b.accountType && <span>Type: <b>{b.accountType}</b></span>}
-        {b.ifsc && <span>IFSC: <b>{b.ifsc}</b></span>}
-      </div>
+    <svg className="upi-qr" viewBox={`-2 -2 ${n + 4} ${n + 4}`} shapeRendering="crispEdges" role="img" aria-label="UPI QR code">
+      <rect x="-2" y="-2" width={n + 4} height={n + 4} fill="#fff" />
+      <path d={path} fill="#000" />
+    </svg>
+  )
+}
+
+// Bank details (left) and terms & conditions (right), side by side on the invoice
+function BankAndTerms({ shop, job, due }) {
+  const b = shop.bank || {}
+  const lines = String(shop.terms || '').split('\n').map((x) => x.trim()).filter(Boolean)
+  const hasBank = b.accountNo || b.ifsc
+  const upi = String(b.upiId || '').trim()
+  const link = upi ? `upi://pay?pa=${upi}&pn=${encodeURIComponent(b.accountName || shop.shopName || '')}&cu=INR${due > 0 ? '&am=' + due : ''}&tn=${encodeURIComponent('Invoice ' + (job.bill.invoiceNo || ''))}` : ''
+  return (
+    <div className="bt">
+      {hasBank && (
+        <div className="bt-bank">
+          <b className="bt-title">Bank Details</b>
+          <div className="bt-body">
+            {link && (
+              <div className="bt-qr"><UpiQr text={link} /><span className="upi-badge">UPI · SCAN TO PAY</span></div>
+            )}
+            <div className="bt-lines">
+              <div>Name : {[b.bankName, b.branch].filter(Boolean).join(', ')}</div>
+              <div>Account No. : {b.accountNo}{b.accountType ? ` (${b.accountType})` : ''}</div>
+              <div>IFSC code : {b.ifsc}</div>
+              <div>Account holder's name : {b.accountName}</div>
+              {upi && <div>UPI ID : {upi}</div>}
+            </div>
+          </div>
+        </div>
+      )}
+      {lines.length > 0 && (
+        <div className="bt-terms">
+          <b className="bt-title">Terms and conditions</b>
+          <ol>{lines.map((l, i) => <li key={i}>{l}</li>)}</ol>
+        </div>
+      )}
     </div>
   )
 }
@@ -529,8 +560,7 @@ export function BillDoc({ job, shop, kind }) {
       </div>
       <div className="words">{amountInWords(t.net)}</div>
       {!isInv && <p className="fine">I certify that work has been done to my satisfaction and that I have taken delivery of the vehicle.</p>}
-      {isInv && <BankBox shop={shop} />}
-      <Terms shop={shop} />
+      {isInv ? <BankAndTerms shop={shop} job={job} due={Math.max(0, t.net - paidOf(job))} /> : <Terms shop={shop} />}
       <Sign left="Customer Sign" right="Authorised Sign" />
     </div>
   )

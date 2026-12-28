@@ -33,15 +33,15 @@ export function takeCounters() { // gives out the current numbers and moves on
   setCounters({ es: cur.es + 1, jc: cur.jc + 1, inv: cur.inv + 1 })
   return cur
 }
-export const DEFAULT_BANK = { accountName: 'MARUTHI MOTORS', bankName: 'City Union Bank', branch: 'Kaveripattinam (732)', accountNo: '510909010430187', accountType: 'Current Account', ifsc: 'CIUB0000732' }
+export const DEFAULT_BANK = { accountName: 'MARUTHI MOTORS', bankName: 'City Union Bank', branch: 'Kaveripattinam (732)', accountNo: '510909010430187', accountType: 'Current Account', ifsc: 'CIUB0000732', upiId: '' }
 export function getBank() {
   const r = one('SELECT * FROM shop_bank WHERE id = 1')
-  return r ? { accountName: r.account_name, bankName: r.bank_name, branch: r.branch, accountNo: r.account_no, accountType: r.account_type, ifsc: r.ifsc } : null
+  return r ? { accountName: r.account_name, bankName: r.bank_name, branch: r.branch, accountNo: r.account_no, accountType: r.account_type, ifsc: r.ifsc, upiId: r.upi_id } : null
 }
 export function putBank(b) {
-  db.prepare(`INSERT INTO shop_bank (id, account_name, bank_name, branch, account_no, account_type, ifsc) VALUES (1, ?, ?, ?, ?, ?, ?)
-    ON CONFLICT(id) DO UPDATE SET account_name = excluded.account_name, bank_name = excluded.bank_name, branch = excluded.branch, account_no = excluded.account_no, account_type = excluded.account_type, ifsc = excluded.ifsc`)
-    .run(T(b.accountName), T(b.bankName), T(b.branch), T(b.accountNo), T(b.accountType), T(b.ifsc))
+  db.prepare(`INSERT INTO shop_bank (id, account_name, bank_name, branch, account_no, account_type, ifsc, upi_id) VALUES (1, ?, ?, ?, ?, ?, ?, ?)
+    ON CONFLICT(id) DO UPDATE SET account_name = excluded.account_name, bank_name = excluded.bank_name, branch = excluded.branch, account_no = excluded.account_no, account_type = excluded.account_type, ifsc = excluded.ifsc, upi_id = excluded.upi_id`)
+    .run(T(b.accountName), T(b.bankName), T(b.branch), T(b.accountNo), T(b.accountType), T(b.ifsc), T(b.upiId).trim())
 }
 export const ensureBankDefault = () => { if (!getBank()) putBank(DEFAULT_BANK) }
 export function getShop() {

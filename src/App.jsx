@@ -609,6 +609,7 @@ function Settings({ shop, setShop, jobs, setJobs, inv, setInv, expenses, setExpe
         <F label="Account no" value={shop.bank?.accountNo} onChange={setBank('accountNo')} />
         <F label="Account type" value={shop.bank?.accountType} onChange={setBank('accountType')} />
         <F label="IFSC code" value={shop.bank?.ifsc} onChange={setBank('ifsc')} />
+        <F label="UPI ID (makes the scan-to-pay QR code on invoices)" span={3} value={shop.bank?.upiId} onChange={setBank('upiId')} placeholder="e.g. maruthimotors@cub" />
       </Section>
       <div className="terms-ta">
         <Section title="Terms & conditions (printed on every document, one per line)">

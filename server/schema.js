@@ -60,7 +60,8 @@ CREATE TABLE IF NOT EXISTS shop_bank (
   branch       TEXT NOT NULL DEFAULT '',
   account_no   TEXT NOT NULL DEFAULT '',
   account_type TEXT NOT NULL DEFAULT '',
-  ifsc         TEXT NOT NULL DEFAULT ''
+  ifsc         TEXT NOT NULL DEFAULT '',
+  upi_id       TEXT NOT NULL DEFAULT ''
 );
 CREATE TABLE IF NOT EXISTS shop_terms (
   position INTEGER PRIMARY KEY,

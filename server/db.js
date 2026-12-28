@@ -46,6 +46,7 @@ function dropLegacy() {
 export const legacy = readLegacy()
 if (legacy) dropLegacy()
 db.exec(SCHEMA)
+if (!columns('shop_bank').includes('upi_id')) db.exec("ALTER TABLE shop_bank ADD COLUMN upi_id TEXT NOT NULL DEFAULT ''") // databases made before the UPI field
 for (const [table, values] of Object.entries(LOOKUPS)) {
   const ins = db.prepare(`INSERT OR IGNORE INTO ${table} (${table === 'permissions' ? 'perm' : 'name'}) VALUES (?)`)
   values.forEach((v) => ins.run(v))
