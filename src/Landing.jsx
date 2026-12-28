@@ -208,7 +208,7 @@ export default function Landing() {
         <div className="l-copy">
           <span>© {new Date().getFullYear()} Maruthi Motors. All Rights Reserved.</span>
           <span>Drive Safe. Drive Happy.</span>
-          <span className="l-made">Made by <b>Deep Web Studio</b></span>
+          <span className="l-made">Made by <a href="https://deepwebstudio.dev/" target="_blank" rel="noopener noreferrer"><b>Deep Web Studio</b></a></span>
         </div>
       </footer>
     </div>
