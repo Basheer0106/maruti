@@ -266,7 +266,7 @@ function waText(job, shop, page) {
 const TABS = ['Customer & Vehicle', 'Inventory Slip', 'Estimate', 'Job Card', 'Bill Items (Proforma / Invoice)']
 const TAB_DOC = ['slip', 'slip', 'estimate', 'jobcard', 'invoice']
 
-function Editor({ job, setJob, shop, onBack, backLabel, onPrint, onPdf, page, jobs, onSwitch, onGo, inv, stock, canPay, users, onAddStock }) {
+function Editor({ job, setJob, shop, onBack, backLabel, onPrint, onPdf, onWhatsApp, page, jobs, onSwitch, onGo, inv, stock, canPay, users, onAddStock }) {
   const [short, setShort] = useState(null)
   const doc = page
   const linkItems = (rows) => rows.map((r) => {
@@ -478,7 +478,7 @@ function Editor({ job, setJob, shop, onBack, backLabel, onPrint, onPdf, page, jo
           <button className="btn primary" onClick={() => tryPrint(doc)}>Print / Save as PDF (A4)</button>
           <button className="btn" onClick={() => tryPrint('all')}>Print / PDF all 5</button>
           <button className="btn" onClick={() => onPdf(doc)}>{doc === 'invoice' ? 'Download PDF' : 'Download Excel'}</button>
-          <a className="btn wa-btn" target="_blank" rel="noreferrer" href={waLink(waText(job, shop, page), waNumber(job.customer.phone))}>Send on WhatsApp</a>
+          <button className="btn wa-btn" onClick={() => onWhatsApp(doc)}>Send PDF on WhatsApp</button>
           <span className="saved">Saved automatically</span>
         </div>
         <div className="pv-scroll">
@@ -1267,7 +1267,24 @@ function Panel({ me, route, onLogout }) {
   const downloadDoc = (id, mode) => (mode === 'invoice' ? pdfNow(id, mode) : xlsxNow(id, mode))
   // ---- one-click PDF download (A4) ----
   const [pdfReq, setPdfReq] = useState(null)
-  const pdfNow = (id, mode) => setPdfReq({ id, mode })
+  const pdfNow = (id, mode, purpose = 'download') => setPdfReq({ id, mode, purpose })
+  // PDF ready to hand to WhatsApp when the browser wants a fresh tap before it opens the share sheet
+  const [waReady, setWaReady] = useState(null)
+  const waShare = async (file, job, mode) => {
+    const text = waText(job, shopFull, mode)
+    const phone = String(job.customer.phone || '').replace(/\D/g, '').slice(-10)
+    try {
+      if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], text, title: file.name }); return }
+    } catch (e) {
+      if (e.name === 'AbortError') return // the share sheet was closed
+      if (e.name === 'NotAllowedError') { setWaReady({ file, job, mode }); return }
+    }
+    // this browser cannot attach files to a share: save the PDF and open the customer's WhatsApp chat
+    const a = document.createElement('a')
+    a.href = URL.createObjectURL(file); a.download = file.name; document.body.appendChild(a); a.click(); a.remove()
+    window.open(waLink(text, phone.length === 10 ? '91' + phone : ''), '_blank', 'noopener')
+    toast('PDF saved. In WhatsApp tap the paperclip, choose the PDF and send.')
+  }
   const pdfJob = pdfReq && normJobs.find((j) => j.id === pdfReq.id)
   const pdfDocs = pdfJob ? (pdfReq.mode === 'all' ? DOCS : DOCS.filter((d) => d.key === pdfReq.mode)) : []
   useEffect(() => {
@@ -1288,7 +1305,9 @@ function Panel({ me, route, onLogout }) {
         const ref = pdfReq.mode === 'all' ? pdfJob.jobcard.no : m.ref(pdfJob)
         const label = pdfReq.mode === 'all' ? 'All-documents' : m.single.replace(/\s+/g, '-')
         const safe = (t) => String(t || '').replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '')
-        pdf.save(`${label}-${safe(ref)}-${safe(pdfJob.customer.name)}.pdf`)
+        const fname = `${label}-${safe(ref)}-${safe(pdfJob.customer.name)}.pdf`
+        if (pdfReq.purpose === 'whatsapp') await waShare(new File([pdf.output('blob')], fname, { type: 'application/pdf' }), pdfJob, pdfReq.mode)
+        else pdf.save(fname)
       } catch (e) {
         window.alert('Could not create the PDF. Use "Print / Save as PDF" instead.')
       } finally { setPdfReq(null) }
@@ -1375,7 +1394,7 @@ function Panel({ me, route, onLogout }) {
           {pageOk && docKey && route.id && docJob && (
             <Editor key={docKey} page={docKey} job={docJob} jobs={normJobs} setJob={setJob} shop={shopFull} inv={inv} stock={stock} canPay={canPay} users={users} onAddStock={setStockForId}
               onSwitch={(id) => go(route.page, id)} onGo={(key) => go(DOC_META[key].route, docJob.id)}
-              backLabel={DOC_META[docKey].plural} onBack={() => go(route.page)} onPrint={(mode) => printNow(docJob.id, mode)} onPdf={(mode) => downloadDoc(docJob.id, mode)} />
+              backLabel={DOC_META[docKey].plural} onBack={() => go(route.page)} onPrint={(mode) => printNow(docJob.id, mode)} onPdf={(mode) => downloadDoc(docJob.id, mode)} onWhatsApp={(mode) => { toast('Preparing the PDF…'); pdfNow(docJob.id, mode, 'whatsapp') }} />
           )}
           {pageOk && docKey && route.id && !docJob && (
             <div className="page"><div className="card empty-card">This record was not found. <a href={'#/' + route.page}>← Back to {DOC_META[docKey].plural}</a></div></div>
@@ -1390,6 +1409,19 @@ function Panel({ me, route, onLogout }) {
         </div>
       </div>
 
+      {waReady && (
+        <div className="modal-bg" onClick={() => setWaReady(null)}>
+          <div className="modal" style={{ width: 'min(420px,100%)' }} onClick={(e) => e.stopPropagation()}>
+            <h3>PDF is ready</h3>
+            <p>{waReady.file.name}</p>
+            <div className="modal-actions">
+              <button className="btn" onClick={() => setWaReady(null)}>Cancel</button>
+              <div className="spacer" />
+              <button className="btn primary" onClick={async () => { const r = waReady; setWaReady(null); try { await navigator.share({ files: [r.file], text: waText(r.job, shopFull, r.mode), title: r.file.name }) } catch (e) { if (e.name !== 'AbortError') toast('Could not open the share sheet. Download the PDF and attach it in WhatsApp.') } }}>Share on WhatsApp</button>
+            </div>
+          </div>
+        </div>
+      )}
       {shortApp && <ShortageModal info={shortApp} onClose={() => setShortApp(null)} onOk={shortApp.proceed} onAddStock={(id) => { setShortApp(null); setStockForId(id) }} />}
       {stockForId && <PurchaseModal items={inv.items} defaultItemId={stockForId} onClose={() => setStockForId(null)} onSave={(p, ni) => { applyPurchase(setInv, p, ni); setStockForId(null); toast('Purchase added – stock updated') }} />}
       {payId && normJobs.find((j) => j.id === payId) && (
