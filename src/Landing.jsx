@@ -20,6 +20,7 @@ const I = {
   hand: <Ic><path d="M3 11l4-3 4 1 3-2 5 3-3 6-3 2-3-2-3 1z" /><path d="M8 15l2 2M11 14l2 2" /></Ic>,
   car: <Ic><path d="M4 16V12l2-4.5h8L16.5 12H20v4" /><path d="M3 16h17" /><circle cx="7.5" cy="17.5" r="1.8" /><circle cx="16.5" cy="17.5" r="1.8" /></Ic>,
   bolt: <Ic><path d="M13 2 4.5 13.5H11L10 22l8.5-11.5H12z" /></Ic>,
+  wheel: <Ic><circle cx="12" cy="12" r="9" /><circle cx="12" cy="12" r="2.2" /><path d="M3.3 10.4c2.5.6 5 .9 6.5 1.1M20.7 10.4c-2.5.6-5 .9-6.5 1.1M12 14.2V21" /></Ic>,
   paint: <Ic><path d="M12 3a9 9 0 1 0 0 18 2 2 0 0 0 1.5-3.3 2 2 0 0 1 1.5-3.4H17a4 4 0 0 0 4-4A9 9 0 0 0 12 3z" /><circle cx="7.5" cy="11" r=".8" /><circle cx="10" cy="7.5" r=".8" /><circle cx="14.5" cy="7.5" r=".8" /></Ic>,
   brake: <Ic><circle cx="12" cy="12" r="9" /><circle cx="12" cy="12" r="4" /><path d="M12 3v3M12 18v3M3 12h3M18 12h3" /></Ic>,
   snow: <Ic><path d="M12 2v20M3.3 7l17.4 10M3.3 17 20.7 7M9 4l3 2 3-2M9 20l3-2 3 2" /></Ic>,
@@ -36,7 +37,7 @@ const I = {
 
 const SERVICES = [
   ['General Service', I.car],
-  ['Running Repair (RR)', I.bolt],
+  ['Accessories', I.wheel],
   ['Denting & Painting', I.paint],
   ['Brake Service', I.brake],
   ['AC Service', I.snow],
@@ -102,7 +103,7 @@ function EnquiryForm() {
           <label>Vehicle (make and model)<input value={f.vehicle} onChange={u('vehicle')} placeholder="e.g. Maruti Swift" /></label>
           <label>Service needed
             <select value={f.service} onChange={u('service')}>
-              {['General Service', 'Running Repair (RR)', 'Denting & Painting', 'Brake Service', 'AC Service', 'Water Wash', 'Other'].map((x) => <option key={x}>{x}</option>)}
+              {['General Service', 'Accessories', 'Denting & Painting', 'Brake Service', 'AC Service', 'Water Wash', 'Other'].map((x) => <option key={x}>{x}</option>)}
             </select>
           </label>
           <label className="wide">Message<textarea rows="3" value={f.msg} onChange={u('msg')} placeholder="Tell us what is wrong or what you need" /></label>
