@@ -53,6 +53,15 @@ CREATE TABLE IF NOT EXISTS shop_settings (
   gstin     TEXT NOT NULL DEFAULT '',
   version   INTEGER NOT NULL DEFAULT 2
 );
+CREATE TABLE IF NOT EXISTS shop_bank (
+  id           INTEGER PRIMARY KEY CHECK (id = 1),
+  account_name TEXT NOT NULL DEFAULT '',
+  bank_name    TEXT NOT NULL DEFAULT '',
+  branch       TEXT NOT NULL DEFAULT '',
+  account_no   TEXT NOT NULL DEFAULT '',
+  account_type TEXT NOT NULL DEFAULT '',
+  ifsc         TEXT NOT NULL DEFAULT ''
+);
 CREATE TABLE IF NOT EXISTS shop_terms (
   position INTEGER PRIMARY KEY,
   text     TEXT NOT NULL

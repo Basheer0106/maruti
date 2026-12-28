@@ -570,6 +570,7 @@ function Customers({ jobs, onOpen, onNew, onNewVisit, onDelete, onStatus, onPay 
 function Settings({ shop, setShop, jobs, setJobs, inv, setInv, expenses, setExpenses, toast, onLoadDemo }) {
   const set = (k) => (v) => setShop({ ...shop, [k]: v })
   const setC = (k) => (v) => setShop({ ...shop, counters: { ...shop.counters, [k]: Number(v) || 0 } })
+  const setBank = (k) => (v) => setShop({ ...shop, bank: { ...shop.bank, [k]: v } })
   const exportData = async () => {
     try {
       const data = await api.backup()
@@ -600,6 +601,14 @@ function Settings({ shop, setShop, jobs, setJobs, inv, setInv, expenses, setExpe
         <F label="Phone(s)" value={shop.phone} onChange={set('phone')} />
         <F label="Email" value={shop.email} onChange={set('email')} />
         <F label="Shop GSTIN" value={shop.gstin} onChange={set('gstin')} />
+      </Section>
+      <Section title="Bank details (printed on every invoice)">
+        <F label="Account name" value={shop.bank?.accountName} onChange={setBank('accountName')} />
+        <F label="Bank" value={shop.bank?.bankName} onChange={setBank('bankName')} />
+        <F label="Branch" value={shop.bank?.branch} onChange={setBank('branch')} />
+        <F label="Account no" value={shop.bank?.accountNo} onChange={setBank('accountNo')} />
+        <F label="Account type" value={shop.bank?.accountType} onChange={setBank('accountType')} />
+        <F label="IFSC code" value={shop.bank?.ifsc} onChange={setBank('ifsc')} />
       </Section>
       <div className="terms-ta">
         <Section title="Terms & conditions (printed on every document, one per line)">

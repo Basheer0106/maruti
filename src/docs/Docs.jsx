@@ -38,6 +38,26 @@ const Sign = ({ left = 'Customer Signature', right = 'Authorised Signature' }) =
   </div>
 )
 
+function BankBox({ shop }) {
+  const b = shop.bank
+  if (!b || !(b.accountNo || b.ifsc)) return null
+  return (
+    <div className="bankbox">
+      <b>Bank details</b>
+      <div>
+        {b.accountName && <span>A/c name: <b>{b.accountName}</b></span>}
+        {b.bankName && <span>Bank: <b>{b.bankName}</b></span>}
+        {b.branch && <span>Branch: <b>{b.branch}</b></span>}
+      </div>
+      <div>
+        {b.accountNo && <span>A/c no: <b>{b.accountNo}</b></span>}
+        {b.accountType && <span>Type: <b>{b.accountType}</b></span>}
+        {b.ifsc && <span>IFSC: <b>{b.ifsc}</b></span>}
+      </div>
+    </div>
+  )
+}
+
 function Terms({ shop }) {
   const lines = String(shop.terms || '').split('\n').map((x) => x.trim()).filter(Boolean)
   if (!lines.length) return null
@@ -509,6 +529,7 @@ export function BillDoc({ job, shop, kind }) {
       </div>
       <div className="words">{amountInWords(t.net)}</div>
       {!isInv && <p className="fine">I certify that work has been done to my satisfaction and that I have taken delivery of the vehicle.</p>}
+      {isInv && <BankBox shop={shop} />}
       <Terms shop={shop} />
       <Sign left="Customer Sign" right="Authorised Sign" />
     </div>

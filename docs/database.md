@@ -13,6 +13,7 @@ child tables, fixed value lists are lookup tables, and nothing is stored twice.
 | | `user_permissions` | (user_id, perm) | which areas a user may use |
 | | `sessions` | token_hash | login sessions (user_id → users) |
 | Shop | `shop_settings` | id = 1 | shop name, tagline, address, phone, email, GSTIN |
+| | `shop_bank` | id = 1 | bank account printed on invoices (account name, bank, branch, account no, type, IFSC) |
 | | `shop_terms` | position | one terms-and-conditions line per row |
 | | `counters` | name (es / jc / inv) | next estimate / job card / invoice number |
 | People | `customers` | id | title, name, address, pincode, state, phone, email, GSTIN (unique by phone, or by name when there is no phone) |

@@ -33,11 +33,22 @@ export function takeCounters() { // gives out the current numbers and moves on
   setCounters({ es: cur.es + 1, jc: cur.jc + 1, inv: cur.inv + 1 })
   return cur
 }
+export const DEFAULT_BANK = { accountName: 'MARUTHI MOTORS', bankName: 'City Union Bank', branch: 'Kaveripattinam (732)', accountNo: '510909010430187', accountType: 'Current Account', ifsc: 'CIUB0000732' }
+export function getBank() {
+  const r = one('SELECT * FROM shop_bank WHERE id = 1')
+  return r ? { accountName: r.account_name, bankName: r.bank_name, branch: r.branch, accountNo: r.account_no, accountType: r.account_type, ifsc: r.ifsc } : null
+}
+export function putBank(b) {
+  db.prepare(`INSERT INTO shop_bank (id, account_name, bank_name, branch, account_no, account_type, ifsc) VALUES (1, ?, ?, ?, ?, ?, ?)
+    ON CONFLICT(id) DO UPDATE SET account_name = excluded.account_name, bank_name = excluded.bank_name, branch = excluded.branch, account_no = excluded.account_no, account_type = excluded.account_type, ifsc = excluded.ifsc`)
+    .run(T(b.accountName), T(b.bankName), T(b.branch), T(b.accountNo), T(b.accountType), T(b.ifsc))
+}
+export const ensureBankDefault = () => { if (!getBank()) putBank(DEFAULT_BANK) }
 export function getShop() {
   const r = one('SELECT * FROM shop_settings WHERE id = 1')
   if (!r) return null
   const terms = rows('SELECT text FROM shop_terms ORDER BY position').map((x) => x.text).join('\n')
-  return { v: r.version, shopName: r.shop_name, tagline: r.tagline, address: r.address, phone: r.phone, email: r.email, gstin: r.gstin, terms, counters: getCounters() }
+  return { v: r.version, shopName: r.shop_name, tagline: r.tagline, address: r.address, phone: r.phone, email: r.email, gstin: r.gstin, terms, counters: getCounters(), bank: getBank() || DEFAULT_BANK }
 }
 export function putShop(s) {
   db.prepare(`INSERT INTO shop_settings (id, shop_name, tagline, address, phone, email, gstin, version) VALUES (1, ?, ?, ?, ?, ?, ?, ?)
@@ -47,6 +58,7 @@ export function putShop(s) {
   const ins = db.prepare('INSERT INTO shop_terms (position, text) VALUES (?, ?)')
   T(s.terms).split('\n').forEach((line, i) => ins.run(i + 1, line))
   if (s.counters) setCounters(s.counters)
+  if (s.bank && typeof s.bank === 'object') putBank(s.bank)
 }
 
 // =====================================================================================
