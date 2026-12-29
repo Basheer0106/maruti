@@ -131,7 +131,7 @@ const pad = (n, l = 5) => String(n).padStart(l, '0')
 export const nextNumbers = (c) => ({
   est: `${new Date().getFullYear()}-ES-${pad(c.es)}`,
   jc: `MM${fy().label}-${pad(c.jc)}`,
-  inv: `MM/${fy().label}/${pad(c.inv, 4)}`,
+  inv: `INV-MM/${fy().label}/${pad(c.inv, 4)}`,
 })
 
 const rows = (n, make) => Array.from({ length: n }, make)
