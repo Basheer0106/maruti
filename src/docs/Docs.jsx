@@ -1,4 +1,3 @@
-import QRCode from 'qrcode'
 import { ACCESSORIES, amountInWords, calcBill, calcEstimate, fmtDate, fmtDateTime, money, num, paidOf } from '../utils.js'
 
 const pad = (arr, n, make) => {
@@ -39,41 +38,22 @@ const Sign = ({ left = 'Customer Signature', right = 'Authorised Signature' }) =
   </div>
 )
 
-// scan-to-pay QR code drawn as SVG (needs the shop's UPI ID in Settings)
-function UpiQr({ text }) {
-  const q = QRCode.create(text, { errorCorrectionLevel: 'M' })
-  const n = q.modules.size
-  let path = ''
-  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (q.modules.get(y, x)) path += `M${x} ${y}h1v1h-1z`
-  return (
-    <svg className="upi-qr" viewBox={`-2 -2 ${n + 4} ${n + 4}`} shapeRendering="crispEdges" role="img" aria-label="UPI QR code">
-      <rect x="-2" y="-2" width={n + 4} height={n + 4} fill="#fff" />
-      <path d={path} fill="#000" />
-    </svg>
-  )
-}
-
 // Bank details (left) and terms & conditions (right), side by side on the invoice
 function BankAndTerms({ shop, job, due, note }) {
   const b = shop.bank || {}
   const lines = String(shop.terms || '').split('\n').map((x) => x.trim()).filter(Boolean)
   const hasBank = b.accountNo || b.ifsc
   const upi = String(b.upiId || '').trim()
-  // UPI ID if the shop has one; otherwise pay straight to the bank account (account number + IFSC)
-  const payTo = upi || (b.accountNo && b.ifsc ? `${String(b.accountNo).trim()}@${String(b.ifsc).trim().toUpperCase()}.ifsc.npci` : '')
-  const link = payTo ? `upi://pay?pa=${payTo}&pn=${encodeURIComponent(b.accountName || shop.shopName || '')}&cu=INR${due > 0 ? '&am=' + due : ''}&tn=${encodeURIComponent(note || '')}` : ''
   return (
     <div className="bt">
       {hasBank && (
         <div className="bt-bank">
           <b className="bt-title">Bank Details</b>
           <div className="bt-body">
-            {link && (
-              <div className="bt-qr"><UpiQr text={link} /><span className="upi-badge">
+            <div className="bt-qr"><img className="upi-qr" src="/upi-qr.png" alt="UPI QR code" /><span className="upi-badge">
                 <svg className="upi-mark" viewBox="0 0 44 18" aria-hidden="true"><text x="0" y="14" fontSize="15" fontWeight="800" fontStyle="italic" fontFamily="Arial, sans-serif" fill="#4a4a4a">UP</text><text x="21" y="14" fontSize="15" fontWeight="800" fontStyle="italic" fontFamily="Arial, sans-serif" fill="#4a4a4a">I</text><path d="M29 2.5 36 9l-7 6.5z" fill="#e8751a" /><path d="M35 2.5 42 9l-7 6.5z" fill="#1b9a4a" /></svg>
                 <span className="upi-scan">SCAN TO PAY</span>
               </span></div>
-            )}
             <div className="bt-lines">
               <div>Account Holder's Name : {b.accountName}</div>
               <div>Account No. : {b.accountNo}</div>
