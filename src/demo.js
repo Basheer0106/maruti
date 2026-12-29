@@ -92,7 +92,7 @@ export function buildDemo(settingsIn = DEFAULT_SETTINGS) {
   const jobs = PEOPLE.map((p, i) => {
     const j = newJob({ ...settings, counters })
     const nn = nextNumbers(counters)
-    counters.es++; counters.jc++; counters.inv++
+    counters.es++; counters.jc++; counters.inv++; counters.pi = (counters.pi || 1) + 1; counters.sl = (counters.sl || 1) + 1
     j.customer = { title: p.c[0], name: p.c[1], address: p.c[2], pincode: p.c[3], state: p.c[6], phone: p.c[4], email: p.c[5], gstin: '' }
     j.vehicle = { no: p.v[0], chassis: p.v[1], model: p.v[2], year: p.v[3], km: p.v[4], colour: p.v[5], service: p.v[6], insurance: '' }
     j.status = p.status
@@ -114,6 +114,8 @@ export function buildDemo(settingsIn = DEFAULT_SETTINGS) {
     j.jobcard.promiseDate = dayStr(p.ago - 2)
     if (p.status !== 'Open') j.jobcard.process = { service: 'Done', roadTest: p.status === 'In progress' ? '' : 'Done', washing: p.status === 'In progress' ? '' : 'Done', finalInspection: p.status === 'Delivered' ? 'Done' : '' }
     j.bill.invoiceNo = nn.inv
+    j.bill.preNo = nn.pi
+    j.slip.no = nn.sl
     j.bill.invoiceDate = daysAgo(Math.max(p.ago - 1, 0), 17, 15)
     j.bill.taxPct = p.tax
     j.bill.isInsurance = !!p.ins

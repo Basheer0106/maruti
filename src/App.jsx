@@ -360,6 +360,7 @@ function Editor({ job, setJob, shop, onBack, backLabel, onPrint, onPdf, onWhatsA
         {page === 'slip' && (
           <>
             <Section title="Intake">
+              <F label="Slip No" value={slip.no} onChange={upd(['slip', 'no'])} />
               <F label="Vehicle in – date & time" type="datetime-local" value={slip.inDate} onChange={upd(['slip', 'inDate'])} />
             </Section>
             <section className="card">
@@ -425,7 +426,7 @@ function Editor({ job, setJob, shop, onBack, backLabel, onPrint, onPdf, onWhatsA
         {(page === 'proforma' || page === 'invoice') && (
           <>
             <Section title={page === 'invoice' ? 'Invoice details' : 'Pre-invoice details'}>
-              <F label="Invoice No" value={b.invoiceNo} onChange={upd(['bill', 'invoiceNo'])} />
+              {page === 'invoice' ? <F label="Invoice No" value={b.invoiceNo} onChange={upd(['bill', 'invoiceNo'])} /> : <F label="Pre-invoice No" value={b.preNo} onChange={upd(['bill', 'preNo'])} />}
               <F label="Invoice date & time" type="datetime-local" value={b.invoiceDate} onChange={upd(['bill', 'invoiceDate'])} />
               <F label="GST / Tax % (total)" value={b.taxPct} onChange={upd(['bill', 'taxPct'])} placeholder="e.g. 18 (split CGST+SGST)" />
               <F label="Insurance name" value={b.insurance} onChange={upd(['bill', 'insurance'])} />
@@ -497,7 +498,7 @@ function Customers({ jobs, onOpen, onNew, onNewVisit, onDelete, onStatus, onPay 
     const s = q.trim().toLowerCase()
     return jobs
       .filter((j) => (st === 'All' ? true : j.status === st))
-      .filter((j) => !s || [j.customer.name, j.customer.phone, j.vehicle.no, j.vehicle.model, j.jobcard.no, j.bill.invoiceNo].join(' ').toLowerCase().includes(s))
+      .filter((j) => !s || [j.customer.name, j.customer.phone, j.vehicle.no, j.vehicle.model, j.jobcard.no, j.slip.no, j.bill.preNo, j.bill.invoiceNo].join(' ').toLowerCase().includes(s))
       .sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''))
   }, [jobs, q, st])
 
@@ -621,6 +622,8 @@ function Settings({ shop, setShop, jobs, setJobs, inv, setInv, expenses, setExpe
         <F label="Estimate no. counter" value={shop.counters.es} onChange={setC('es')} />
         <F label="Job card no. counter" value={shop.counters.jc} onChange={setC('jc')} />
         <F label="Invoice no. counter" value={shop.counters.inv} onChange={setC('inv')} />
+        <F label="Pre-invoice no. counter" value={shop.counters.pi} onChange={setC('pi')} />
+        <F label="Inventory slip no. counter" value={shop.counters.sl} onChange={setC('sl')} />
       </Section>
       <Section title="Demo data">
         <div className="span3 row-gap">
@@ -737,10 +740,10 @@ function AddCustomer({ base, onSave, onCancel }) {
 const sum = (a) => a.reduce((t, r) => t + (parseFloat(r.amount) || 0), 0)
 const netOf = (j) => calcBill(j.bill).net || calcEstimate(j.estimate).net
 const DOC_META = {
-  slip: { route: 'slips', plural: 'Inventory Slips', single: 'Inventory Slip', icon: '', ref: (j) => j.jobcard.no, date: (j) => j.slip.inDate, amount: (j) => sum(j.slip.parts) + sum(j.slip.labour), hint: 'Vehicle intake / work orders' },
+  slip: { route: 'slips', plural: 'Inventory Slips', single: 'Inventory Slip', icon: '', ref: (j) => j.slip.no, date: (j) => j.slip.inDate, amount: (j) => sum(j.slip.parts) + sum(j.slip.labour), hint: 'Vehicle intake / work orders' },
   estimate: { route: 'estimates', plural: 'Estimates', single: 'Estimate', icon: '', ref: (j) => j.estimate.no, date: (j) => j.estimate.date, amount: (j) => calcEstimate(j.estimate).net, hint: 'Quotations given to customers' },
   jobcard: { route: 'job-cards', plural: 'Job Cards', single: 'Job Card', icon: '', ref: (j) => j.jobcard.no, date: (j) => j.jobcard.date, amount: (j) => calcEstimate(j.estimate).net, hint: 'Work being done in the workshop' },
-  proforma: { route: 'pre-invoices', plural: 'Pre-Invoices', single: 'Pre-Invoice', icon: '', ref: (j) => j.jobcard.no, date: (j) => j.jobcard.date, amount: (j) => calcBill(j.bill).net, hint: 'Proforma bills before the final invoice' },
+  proforma: { route: 'pre-invoices', plural: 'Pre-Invoices', single: 'Pre-Invoice', icon: '', ref: (j) => j.bill.preNo, date: (j) => j.jobcard.date, amount: (j) => calcBill(j.bill).net, hint: 'Proforma bills before the final invoice' },
   invoice: { route: 'invoices', plural: 'Invoices', single: 'Invoice', icon: '', ref: (j) => j.bill.invoiceNo, date: (j) => j.bill.invoiceDate, amount: (j) => calcBill(j.bill).net, hint: 'Final tax invoices' },
 }
 const ROUTE_TO_DOC = Object.fromEntries(Object.entries(DOC_META).map(([k, m]) => [m.route, k]))

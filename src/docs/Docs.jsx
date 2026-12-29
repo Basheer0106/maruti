@@ -103,7 +103,7 @@ export function InventorySlip({ job, shop }) {
       <Header shop={shop} />
       <div className="dtitle">
         INVENTORY SLIP (WORK ORDER)
-        <span className="dtitle-r">Vehicle In: {fmtDateTime(s.inDate)}</span>
+        <span className="dtitle-r">{s.no ? `Slip No: ${s.no} · ` : ''}Vehicle In: {fmtDateTime(s.inDate)}</span>
       </div>
 
       <div className="grid3">
@@ -439,7 +439,7 @@ export function BillDoc({ job, shop, kind }) {
               </>
             ) : (
               <>
-                <Row label="JC Number & Date">{j.no} &nbsp; {fmtDate(j.date)}</Row>
+                <Row label="Pre-Invoice No & Date">{b.preNo} &nbsp; {fmtDate(b.invoiceDate)}</Row>
                 <Row label="Vehicle No">{v.no}</Row>
                 <Row label="KMS">{v.km}</Row>
                 <Row label="VIN / Chassis">{v.chassis}</Row>
@@ -545,7 +545,7 @@ export function BillDoc({ job, shop, kind }) {
       </div>
       <div className="words">{amountInWords(t.net)}</div>
       {!isInv && <p className="fine">I certify that work has been done to my satisfaction and that I have taken delivery of the vehicle.</p>}
-      <BankAndTerms shop={shop} job={job} due={Math.max(0, t.net - paidOf(job))} note={(isInv ? 'Invoice ' + b.invoiceNo : 'Pre-invoice ' + j.no)} />
+      <BankAndTerms shop={shop} job={job} due={Math.max(0, t.net - paidOf(job))} note={(isInv ? 'Invoice ' + b.invoiceNo : 'Pre-invoice ' + b.preNo)} />
       <Sign left="Customer Sign" right="Authorised Sign" />
     </div>
   )

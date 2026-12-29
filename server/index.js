@@ -8,7 +8,7 @@ import path from 'node:path'
 import crypto from 'node:crypto'
 import { fileURLToPath } from 'node:url'
 import { DB_PATH, db, legacy, transaction } from './db.js'
-import { COLLECTIONS, PERMS, clearAll, createUser, ensureBankDefault, getCounters, getDoc, getShop, importLegacy, listAll, permsOf, putShop, raiseCounters, remove, setPerms, takeCounters, upsert } from './repo.js'
+import { COLLECTIONS, PERMS, backfillDocNumbers, clearAll, createUser, ensureBankDefault, getCounters, getDoc, getShop, importLegacy, listAll, permsOf, putShop, raiseCounters, remove, setPerms, takeCounters, upsert } from './repo.js'
 import { backupPath, createBackup, deleteBackup, isBackupName, listBackups, startAutoBackup } from './backup.js'
 import { can, checkPassword, createSession, destroySession, destroyUserSessions, hashPassword, publicUser, userFromToken, withPerms } from './auth.js'
 
@@ -23,6 +23,7 @@ if (legacy) {
   console.log(`Moved the earlier database into the new normalized tables (${legacy.jobs.length} jobs, ${legacy.users.length} users).`)
 }
 ensureBankDefault() // City Union Bank account printed on invoices (editable in Settings)
+transaction(() => backfillDocNumbers()) // slip and pre-invoice numbers for jobs made before they had their own
 const DEFAULT_PW = process.env.ADMIN_PASSWORD || 'Maruthi@123'
 if (db.prepare('SELECT COUNT(*) AS n FROM users').get().n === 0) {
   const now = new Date().toISOString()

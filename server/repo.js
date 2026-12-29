@@ -15,23 +15,38 @@ const one = (sql, ...args) => db.prepare(sql).get(...args)
 // =====================================================================================
 // shop settings
 // =====================================================================================
+const COUNTER_KEYS = ['es', 'jc', 'inv', 'pi', 'sl']
 export function getCounters() {
-  const c = { es: 1, jc: 1, inv: 1 }
+  const c = { es: 1, jc: 1, inv: 1, pi: 1, sl: 1 }
   rows('SELECT name, value FROM counters').forEach((r) => { c[r.name] = r.value })
   return c
 }
 export function setCounters(c) {
   const up = db.prepare('INSERT INTO counters (name, value) VALUES (?, ?) ON CONFLICT(name) DO UPDATE SET value = excluded.value')
-  for (const k of ['es', 'jc', 'inv']) if (c[k] !== undefined) up.run(k, Math.max(1, Math.floor(Number(c[k]) || 1)))
+  for (const k of COUNTER_KEYS) if (c[k] !== undefined) up.run(k, Math.max(1, Math.floor(Number(c[k]) || 1)))
 }
 export const raiseCounters = (c) => { // only ever increases the running numbers
   const cur = getCounters()
-  setCounters(Object.fromEntries(['es', 'jc', 'inv'].filter((k) => Number(c?.[k]) > cur[k]).map((k) => [k, c[k]])))
+  setCounters(Object.fromEntries(COUNTER_KEYS.filter((k) => Number(c?.[k]) > cur[k]).map((k) => [k, c[k]])))
 }
 export function takeCounters() { // gives out the current numbers and moves on
   const cur = getCounters()
-  setCounters({ es: cur.es + 1, jc: cur.jc + 1, inv: cur.inv + 1 })
+  setCounters(Object.fromEntries(COUNTER_KEYS.map((k) => [k, cur[k] + 1])))
   return cur
+}
+// jobs made before the slip and pre-invoice had numbers of their own get one now, oldest first
+export function backfillDocNumbers() {
+  const cur = getCounters()
+  const label = (iso) => { const d = new Date(iso); const y = d.getMonth() >= 3 ? d.getFullYear() : d.getFullYear() - 1; return `${y}-${String((y + 1) % 100).padStart(2, '0')}` }
+  const make = (prefix, key, table, col, none) => {
+    const list = rows(`SELECT j.id, j.created_at FROM jobs j JOIN ${table} t ON t.job_id = j.id WHERE t.${col} = '' ORDER BY j.created_at, j.rowid`)
+    const up = db.prepare(`UPDATE ${table} SET ${col} = ? WHERE job_id = ?`)
+    list.forEach((r) => { up.run(`${prefix}-MM/${label(r.created_at)}/${String(cur[key]++).padStart(4, '0')}`, r.id) })
+    return list.length
+  }
+  const n = make('IS', 'sl', 'job_slips', 'slip_no') + make('PI', 'pi', 'invoices', 'pre_invoice_no')
+  if (n) setCounters({ sl: cur.sl, pi: cur.pi })
+  return n
 }
 export const DEFAULT_BANK = { accountName: 'MARUTHI MOTORS', bankName: 'City Union Bank', branch: 'Kaveripattinam (732)', accountNo: '510909010430187', accountType: 'Current Account', ifsc: 'CIUB0000732', upiId: 'BHARATPE2B0Z0Y9O6W64932@unitype' }
 export function getBank() {
@@ -68,10 +83,10 @@ const JOB_COLS = `
   j.id, j.status, j.service_type, j.km, j.insurance AS veh_insurance, j.created_at, j.billed_by, u.name AS billed_name,
   c.title AS c_title, c.name AS c_name, c.address AS c_address, c.pincode AS c_pincode, c.state AS c_state, c.phone AS c_phone, c.email AS c_email, c.gstin AS c_gstin,
   v.reg_no, v.chassis_no, v.make_model, v.year, v.colour,
-  sl.in_date,
+  sl.in_date, sl.slip_no,
   es.estimate_no, es.estimate_date, es.tax_pct AS es_tax, es.note AS es_note,
   jc.card_no, jc.card_date, jc.technician, jc.remark, jc.promise_date, jc.process_service, jc.process_road_test, jc.process_washing, jc.process_final_inspection,
-  iv.invoice_no, iv.invoice_date, iv.tax_pct AS iv_tax, iv.gst_inclusive, iv.is_insurance, iv.discount_parts, iv.discount_labour, iv.remarks, iv.insurance_name, iv.ins, iv.ins_email, iv.pan`
+  iv.invoice_no, iv.pre_invoice_no, iv.invoice_date, iv.tax_pct AS iv_tax, iv.gst_inclusive, iv.is_insurance, iv.discount_parts, iv.discount_labour, iv.remarks, iv.insurance_name, iv.ins, iv.ins_email, iv.pan`
 const JOB_FROM = `
   FROM jobs j
   JOIN customers c ON c.id = j.customer_id
@@ -104,7 +119,7 @@ export function loadJobs(onlyId) {
     customer: { title: r.c_title, name: r.c_name, address: r.c_address, pincode: r.c_pincode, state: r.c_state, phone: r.c_phone, email: r.c_email, gstin: r.c_gstin },
     vehicle: { no: r.reg_no, chassis: r.chassis_no, model: r.make_model, year: r.year, km: r.km, colour: r.colour, service: r.service_type || '', insurance: r.veh_insurance },
     slip: {
-      inDate: T(r.in_date),
+      no: T(r.slip_no), inDate: T(r.in_date),
       accessories: Object.fromEntries(g(acc, r.id).map((a) => [a.accessory, true])),
       voice: pad(g(voice, r.id).map((x) => x.text), 9, () => ''),
       parts: pad(g(sp, r.id).map((x) => ({ desc: x.description, amount: S(x.amount) })), 9, () => ({ desc: '', amount: '' })),
@@ -119,7 +134,7 @@ export function loadJobs(onlyId) {
       process: { service: T(r.process_service), roadTest: T(r.process_road_test), washing: T(r.process_washing), finalInspection: T(r.process_final_inspection) },
     },
     bill: {
-      invoiceNo: T(r.invoice_no), invoiceDate: T(r.invoice_date), taxPct: r.iv_tax ?? 0,
+      invoiceNo: T(r.invoice_no), preNo: T(r.pre_invoice_no), invoiceDate: T(r.invoice_date), taxPct: r.iv_tax ?? 0,
       parts: pad(g(ip, r.id).map((x) => ({ desc: x.description, hsn: x.hsn, qty: S(x.qty), rate: S(x.rate), itemId: x.item_id || '' })), 12, () => ({ desc: '', hsn: '', qty: '', rate: '', itemId: '' })),
       labour: pad(g(il, r.id).map((x) => ({ desc: x.description, hsn: x.hsn, amount: S(x.amount) })), 6, () => ({ desc: '', hsn: '', amount: '' })),
       gstInclusive: !!r.gst_inclusive, discountParts: S(r.discount_parts), discountLabour: S(r.discount_labour), remarks: T(r.remarks),
@@ -159,7 +174,7 @@ export function saveJob(d) {
   // documents (one row each) and their lines (rewritten each time)
   for (const t of ['slip_accessories', 'slip_complaints', 'slip_parts', 'slip_labour', 'estimate_items', 'invoice_parts', 'invoice_labour', 'payments']) db.prepare(`DELETE FROM ${t} WHERE job_id = ?`).run(d.id)
 
-  db.prepare('INSERT INTO job_slips (job_id, in_date) VALUES (?, ?) ON CONFLICT(job_id) DO UPDATE SET in_date = excluded.in_date').run(d.id, T(sl.inDate))
+  db.prepare('INSERT INTO job_slips (job_id, slip_no, in_date) VALUES (?, ?, ?) ON CONFLICT(job_id) DO UPDATE SET slip_no = excluded.slip_no, in_date = excluded.in_date').run(d.id, T(sl.no), T(sl.inDate))
   const insAcc = db.prepare('INSERT INTO slip_accessories (job_id, accessory) VALUES (?, ?)')
   Object.entries(sl.accessories || {}).filter(([, on]) => on).forEach(([name2]) => { lookup('accessories', name2); insAcc.run(d.id, name2) })
   const insVoice = db.prepare('INSERT INTO slip_complaints (job_id, line_no, text) VALUES (?, ?, ?)')
@@ -181,10 +196,10 @@ export function saveJob(d) {
       process_service = excluded.process_service, process_road_test = excluded.process_road_test, process_washing = excluded.process_washing, process_final_inspection = excluded.process_final_inspection`)
     .run(d.id, T(jc.no), T(jc.date), T(jc.technician), T(jc.remark), T(jc.promiseDate), T(pr.service), T(pr.roadTest), T(pr.washing), T(pr.finalInspection))
 
-  db.prepare(`INSERT INTO invoices (job_id, invoice_no, invoice_date, tax_pct, gst_inclusive, is_insurance, discount_parts, discount_labour, remarks, insurance_name, ins, ins_email, pan) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-    ON CONFLICT(job_id) DO UPDATE SET invoice_no = excluded.invoice_no, invoice_date = excluded.invoice_date, tax_pct = excluded.tax_pct, gst_inclusive = excluded.gst_inclusive, is_insurance = excluded.is_insurance,
+  db.prepare(`INSERT INTO invoices (job_id, invoice_no, pre_invoice_no, invoice_date, tax_pct, gst_inclusive, is_insurance, discount_parts, discount_labour, remarks, insurance_name, ins, ins_email, pan) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    ON CONFLICT(job_id) DO UPDATE SET invoice_no = excluded.invoice_no, pre_invoice_no = excluded.pre_invoice_no, invoice_date = excluded.invoice_date, tax_pct = excluded.tax_pct, gst_inclusive = excluded.gst_inclusive, is_insurance = excluded.is_insurance,
       discount_parts = excluded.discount_parts, discount_labour = excluded.discount_labour, remarks = excluded.remarks, insurance_name = excluded.insurance_name, ins = excluded.ins, ins_email = excluded.ins_email, pan = excluded.pan`)
-    .run(d.id, T(bl.invoiceNo), T(bl.invoiceDate), N(bl.taxPct) ?? 0, B(bl.gstInclusive), B(bl.isInsurance), N(bl.discountParts), N(bl.discountLabour), T(bl.remarks), T(bl.insurance), T(bl.ins), T(bl.insEmail), T(bl.pan))
+    .run(d.id, T(bl.invoiceNo), T(bl.preNo), T(bl.invoiceDate), N(bl.taxPct) ?? 0, B(bl.gstInclusive), B(bl.isInsurance), N(bl.discountParts), N(bl.discountLabour), T(bl.remarks), T(bl.insurance), T(bl.ins), T(bl.insEmail), T(bl.pan))
   const insIp = db.prepare('INSERT INTO invoice_parts (job_id, line_no, description, hsn, qty, rate, item_id) VALUES (?, ?, ?, ?, ?, ?, ?)')
   ;(bl.parts || []).filter((x) => T(x.desc).trim() || N(x.qty) !== null || N(x.rate) !== null).forEach((x, i) => insIp.run(d.id, i + 1, T(x.desc), T(x.hsn), N(x.qty), N(x.rate), x.itemId || null))
   const insIl = db.prepare('INSERT INTO invoice_labour (job_id, line_no, description, hsn, amount) VALUES (?, ?, ?, ?, ?)')

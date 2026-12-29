@@ -73,7 +73,7 @@ const r2 = (n) => Math.round(n * 100) / 100
 function fillSlip(sh, job, shop) {
   const c = job.customer, v = job.vehicle, s = job.slip
   sh.setMany({
-    C1: header(shop), N5: serial(s.inDate),
+    C1: header(shop), A6: 'INVENTRY SLIP (WORK ORDER)' + (s.no ? '   -   ' + s.no : ''), N5: serial(s.inDate),
     D10: c.title, E10: c.name, D11: c.address, D15: numOrText(c.pincode), D16: c.state, E17: numOrText(c.phone), E18: c.email,
     J10: v.no, J11: v.chassis, J12: v.model, J13: numOrText(v.year), J14: numOrText(v.km), J15: v.service, J16: v.colour,
   })
@@ -129,7 +129,7 @@ function fillProforma(sh, job, shop) {
   const pct = num(b.taxPct)
   const k = b.gstInclusive && pct ? 1 / (1 + pct / 100) : 1
   sh.setMany({
-    A1: header(shop), F6: c.title, G6: c.name, T6: j.no, X6: serial(j.date), E7: c.address, T7: v.no, T8: numOrText(v.km), T9: v.chassis, T10: v.model, T11: v.colour,
+    A1: header(shop), F6: c.title, G6: c.name, O6: 'PRE-INVOICE NO & DATE', T6: b.preNo, X6: serial(b.invoiceDate), E7: c.address, T7: v.no, T8: numOrText(v.km), T9: v.chassis, T10: v.model, T11: v.colour,
     E12: numOrText(c.pincode), E13: c.state, E14: numOrText(c.phone), E15: c.gstin, T12: numOrText(v.year), T13: v.service, T14: pct / 100,
   })
   const parts = t.partRows.filter((r) => r.desc || num(r.qty) || num(r.rate))

@@ -45,7 +45,14 @@ function dropLegacy() {
 
 export const legacy = readLegacy()
 if (legacy) dropLegacy()
+// the running-number table only allowed three counters; databases made before the slip and pre-invoice numbers get it rebuilt
+const oldCounters = db.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'counters'").get()
+const rebuildCounters = !!oldCounters && !oldCounters.sql.includes("'pi'")
+if (rebuildCounters) db.exec('ALTER TABLE counters RENAME TO counters_old')
 db.exec(SCHEMA)
+if (rebuildCounters) db.exec('INSERT INTO counters (name, value) SELECT name, value FROM counters_old; DROP TABLE counters_old')
+if (!columns('job_slips').includes('slip_no')) db.exec("ALTER TABLE job_slips ADD COLUMN slip_no TEXT NOT NULL DEFAULT ''")
+if (!columns('invoices').includes('pre_invoice_no')) db.exec("ALTER TABLE invoices ADD COLUMN pre_invoice_no TEXT NOT NULL DEFAULT ''")
 if (!columns('shop_bank').includes('upi_id')) db.exec("ALTER TABLE shop_bank ADD COLUMN upi_id TEXT NOT NULL DEFAULT ''") // databases made before the UPI field
 for (const [table, values] of Object.entries(LOOKUPS)) {
   const ins = db.prepare(`INSERT OR IGNORE INTO ${table} (${table === 'permissions' ? 'perm' : 'name'}) VALUES (?)`)

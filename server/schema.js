@@ -68,7 +68,7 @@ CREATE TABLE IF NOT EXISTS shop_terms (
   text     TEXT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS counters (
-  name  TEXT PRIMARY KEY CHECK (name IN ('es', 'jc', 'inv')),
+  name  TEXT PRIMARY KEY CHECK (name IN ('es', 'jc', 'inv', 'pi', 'sl')),
   value INTEGER NOT NULL
 );
 
@@ -116,6 +116,7 @@ CREATE INDEX IF NOT EXISTS jobs_created  ON jobs (created_at);
 -- ---------- inventory slip (work order) ----------
 CREATE TABLE IF NOT EXISTS job_slips (
   job_id  TEXT PRIMARY KEY REFERENCES jobs(id) ON DELETE CASCADE,
+  slip_no TEXT NOT NULL DEFAULT '',
   in_date TEXT NOT NULL DEFAULT ''
 );
 CREATE TABLE IF NOT EXISTS slip_accessories (
@@ -182,6 +183,7 @@ CREATE TABLE IF NOT EXISTS job_cards (
 CREATE TABLE IF NOT EXISTS invoices (
   job_id          TEXT PRIMARY KEY REFERENCES jobs(id) ON DELETE CASCADE,
   invoice_no      TEXT NOT NULL DEFAULT '',
+  pre_invoice_no  TEXT NOT NULL DEFAULT '',
   invoice_date    TEXT NOT NULL DEFAULT '',
   tax_pct         REAL NOT NULL DEFAULT 0,
   gst_inclusive   INTEGER NOT NULL DEFAULT 0 CHECK (gst_inclusive IN (0, 1)),

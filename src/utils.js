@@ -106,7 +106,7 @@ export const DEFAULT_SETTINGS = {
   gstin: '',
   bank: { accountName: 'MARUTHI MOTORS', bankName: 'City Union Bank', branch: 'Kaveripattinam (732)', accountNo: '510909010430187', accountType: 'Current Account', ifsc: 'CIUB0000732', upiId: 'BHARATPE2B0Z0Y9O6W64932@unitype' },
   terms: DEFAULT_TERMS,
-  counters: { es: 10, jc: 40, inv: 1 },
+  counters: { es: 10, jc: 40, inv: 1, pi: 1, sl: 1 },
 }
 
 export const ACCESSORIES = ['Jack & Handle', 'Tool Kit', 'Spare Wheel', 'Battery', 'Bulb', 'Stereo and Remote', 'Mats', 'Perfume', 'Idle', 'Wheel Cap', 'Alloy Wheel Cap']
@@ -132,6 +132,8 @@ export const nextNumbers = (c) => ({
   est: `${new Date().getFullYear()}-ES-${pad(c.es)}`,
   jc: `JC-MM/${fy().label}/${pad(c.jc)}`,
   inv: `INV-MM/${fy().label}/${pad(c.inv, 4)}`,
+  pi: `PI-MM/${fy().label}/${pad(c.pi || 1, 4)}`,
+  sl: `IS-MM/${fy().label}/${pad(c.sl || 1, 4)}`,
 })
 
 const rows = (n, make) => Array.from({ length: n }, make)
@@ -148,7 +150,7 @@ export function newJob(settings, base) {
     customer: { title: 'Mr', name: '', address: '', pincode: '', state: 'TAMILNADU & 33', phone: '', email: '', gstin: '' },
     vehicle: { no: '', chassis: '', model: '', year: '', km: '', colour: '', service: 'PMS', insurance: '' },
     slip: {
-      inDate: nowLocal(),
+      no: nn.sl, inDate: nowLocal(),
       accessories: {},
       voice: rows(9, () => ''),
       parts: rows(9, () => ({ desc: '', amount: '' })),
@@ -163,7 +165,7 @@ export function newJob(settings, base) {
       process: { service: '', roadTest: '', washing: '', finalInspection: '' },
     },
     bill: {
-      invoiceNo: nn.inv, invoiceDate: nowLocal(), taxPct: 18,
+      invoiceNo: nn.inv, preNo: nn.pi, invoiceDate: nowLocal(), taxPct: 18,
       parts: rows(12, () => ({ desc: '', hsn: '', qty: '', rate: '', itemId: '' })),
       labour: rows(6, () => ({ desc: '', hsn: '', amount: '' })),
       gstInclusive: false, discountParts: '', discountLabour: '', remarks: '', insurance: '', ins: '', insEmail: '', pan: '', isInsurance: false,
