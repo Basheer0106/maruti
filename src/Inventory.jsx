@@ -8,16 +8,17 @@ const blankItem = () => ({ id: uid(), code: '', name: '', partNo: '', hsn: '', u
 const nextCode = (items) => itemCodeOf(items.reduce((m, i) => Math.max(m, parseInt(String(i.code || '').replace(/\D/g, ''), 10) || 0), 0) + 1)
 
 // Shared by the Inventory page and the invoice page ("Add stock" from the shortage pop-up).
-export function applyPurchase(setInv, p, newItem) {
+export function applyPurchase(setInv, purchase, newItem) {
+  const { partNo, ...p } = purchase // the part number belongs to the item, not to the purchase line
   setInv((d) => {
     let items = d.items
     let itemId = p.itemId
     if (newItem) {
-      const it = { ...blankItem(), code: nextCode(items), name: newItem.name.trim(), hsn: newItem.hsn, sellPrice: newItem.sellPrice, buyPrice: p.rate, opening: '0' }
+      const it = { ...blankItem(), code: nextCode(items), name: newItem.name.trim(), hsn: newItem.hsn, partNo: String(partNo || '').trim(), sellPrice: newItem.sellPrice, buyPrice: p.rate, opening: '0' }
       itemId = it.id
       items = [...items, it]
     } else {
-      items = items.map((x) => (x.id === itemId ? { ...x, buyPrice: p.rate } : x))
+      items = items.map((x) => (x.id === itemId ? { ...x, buyPrice: p.rate, partNo: String(partNo ?? x.partNo ?? '').trim() } : x))
     }
     return { items, purchases: [...d.purchases, { ...p, itemId }] }
   })
@@ -50,7 +51,7 @@ function ItemModal({ item, onSave, onClose }) {
 
 export function PurchaseModal({ items, onSave, onClose, defaultItemId }) {
   const today = todayStr()
-  const [p, setP] = useState({ id: uid(), date: today, supplier: '', billNo: '', itemId: defaultItemId || items[0]?.id || '__new', qty: '', rate: items.find((i) => i.id === defaultItemId)?.buyPrice || '', gst: '18', inc: true })
+  const [p, setP] = useState({ id: uid(), date: today, supplier: '', billNo: '', itemId: defaultItemId || items[0]?.id || '__new', partNo: items.find((i) => i.id === (defaultItemId || items[0]?.id))?.partNo || '', qty: '', rate: items.find((i) => i.id === defaultItemId)?.buyPrice || '', gst: '18', inc: true })
   const [ni, setNi] = useState({ name: '', hsn: '', sellPrice: '' })
   const u = (k) => (v) => setP({ ...p, [k]: v })
   const isNew = p.itemId === '__new'
@@ -63,7 +64,7 @@ export function PurchaseModal({ items, onSave, onClose, defaultItemId }) {
         <F label="Purchase date" type="date" max={today} value={p.date} onChange={u('date')} />
         <F label="Supplier" span={2} value={p.supplier} onChange={u('supplier')} placeholder="Shop / dealer name" />
         <F label="Supplier bill no" value={p.billNo} onChange={u('billNo')} />
-        <F label="Item" span={2} value={p.itemId} onChange={u('itemId')} options={[...items.map((i) => [i.id, i.name]), ['__new', '+ New item…']]} />
+        <F label="Item" span={2} value={p.itemId} onChange={(v) => setP({ ...p, itemId: v, partNo: items.find((i) => i.id === v)?.partNo || '' })} options={[...items.map((i) => [i.id, i.name]), ['__new', '+ New item…']]} />
         {isNew && (
           <>
             <F label="New item name" span={2} required value={ni.name} onChange={(v) => setNi({ ...ni, name: v })} />
@@ -71,6 +72,7 @@ export function PurchaseModal({ items, onSave, onClose, defaultItemId }) {
             <F label="Selling price" type="number" value={ni.sellPrice} onChange={(v) => setNi({ ...ni, sellPrice: v })} />
           </>
         )}
+        <F label="Part number" span={3} value={p.partNo} onChange={u('partNo')} placeholder="Manufacturer / supplier part number" />
         <F label="Quantity" type="number" required value={p.qty} onChange={u('qty')} />
         <F label="Buying rate (per unit)" type="number" required value={p.rate} onChange={u('rate')} />
         <F label="GST %" type="number" value={p.gst} onChange={u('gst')} />
