@@ -104,7 +104,7 @@ export const DEFAULT_SETTINGS = {
   phone: '9342040362, 9952475123',
   email: 'maruthimotorskrpm@gmail.com',
   gstin: '',
-  bank: { accountName: 'MARUTHI MOTORS', bankName: 'City Union Bank', branch: 'Kaveripattinam (732)', accountNo: '510909010430187', accountType: 'Current Account', ifsc: 'CIUB0000732', upiId: '' },
+  bank: { accountName: 'MARUTHI MOTORS', bankName: 'City Union Bank', branch: 'Kaveripattinam (732)', accountNo: '510909010430187', accountType: 'Current Account', ifsc: 'CIUB0000732', upiId: 'BHARATPE2B0Z0Y9O6W64932@unitype' },
   terms: DEFAULT_TERMS,
   counters: { es: 10, jc: 40, inv: 1 },
 }

@@ -33,7 +33,7 @@ export function takeCounters() { // gives out the current numbers and moves on
   setCounters({ es: cur.es + 1, jc: cur.jc + 1, inv: cur.inv + 1 })
   return cur
 }
-export const DEFAULT_BANK = { accountName: 'MARUTHI MOTORS', bankName: 'City Union Bank', branch: 'Kaveripattinam (732)', accountNo: '510909010430187', accountType: 'Current Account', ifsc: 'CIUB0000732', upiId: '' }
+export const DEFAULT_BANK = { accountName: 'MARUTHI MOTORS', bankName: 'City Union Bank', branch: 'Kaveripattinam (732)', accountNo: '510909010430187', accountType: 'Current Account', ifsc: 'CIUB0000732', upiId: 'BHARATPE2B0Z0Y9O6W64932@unitype' }
 export function getBank() {
   const r = one('SELECT * FROM shop_bank WHERE id = 1')
   return r ? { accountName: r.account_name, bankName: r.bank_name, branch: r.branch, accountNo: r.account_no, accountType: r.account_type, ifsc: r.ifsc, upiId: r.upi_id } : null
