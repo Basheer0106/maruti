@@ -266,7 +266,18 @@ function waText(job, shop, page) {
 const TABS = ['Customer & Vehicle', 'Inventory Slip', 'Estimate', 'Job Card', 'Bill Items (Proforma / Invoice)']
 const TAB_DOC = ['slip', 'slip', 'estimate', 'jobcard', 'invoice']
 
-function Editor({ job, setJob, shop, onBack, backLabel, onPrint, onPdf, onWhatsApp, page, jobs, onSwitch, onGo, inv, stock, canPay, users, onAddStock }) {
+// The estimate turned into bill rows: priced items become parts, R&R / tinkering / painting amounts become labour lines.
+const estimateToBill = (est) => {
+  const parts = [], labour = []
+  ;(est.items || []).filter((i) => i.name && i.name.trim()).forEach((i) => {
+    const hasLabour = ['rr', 'tink', 'paint'].some((k) => num(i[k]))
+    if (num(i.price) || !hasLabour) parts.push({ desc: i.name, hsn: '', qty: i.qty || '1', rate: i.price || '', itemId: '' })
+    ;[['rr', 'R&R'], ['tink', 'Tinkering'], ['paint', 'Painting']].forEach(([k, label]) => { if (num(i[k])) labour.push({ desc: `${i.name} – ${label}`, hsn: '', amount: i[k] }) })
+  })
+  return { parts, labour }
+}
+
+function Editor({ toast, job, setJob, shop, onBack, backLabel, onPrint, onPdf, onWhatsApp, page, jobs, onSwitch, onGo, inv, stock, canPay, users, onAddStock }) {
   const [short, setShort] = useState(null)
   const doc = page
   const linkItems = (rows) => rows.map((r) => {
@@ -277,6 +288,21 @@ function Editor({ job, setJob, shop, onBack, backLabel, onPrint, onPdf, onWhatsA
   })
   const idx = DOCS.findIndex((d) => d.key === page)
   const prev = DOCS[idx - 1], next = DOCS[idx + 1]
+  // job card -> pre-invoice / invoice: an empty bill fills itself from the estimate (parts also link to inventory, so stock goes down)
+  useEffect(() => {
+    if (page !== 'proforma' && page !== 'invoice') return
+    const bl = job.bill
+    if (bl.parts.some((r) => r.desc) || bl.labour.some((r) => r.desc || r.amount)) return
+    const f = estimateToBill(job.estimate)
+    if (!f.parts.length && !f.labour.length) return
+    setJob((j) => {
+      if (j.bill.parts.some((r) => r.desc) || j.bill.labour.some((r) => r.desc || r.amount)) return j
+      const padTo = (rows, n, blank) => [...rows, ...Array.from({ length: Math.max(0, n - rows.length) }, blank)]
+      return { ...j, bill: { ...j.bill, parts: padTo(linkItems(f.parts), 12, () => ({ desc: '', hsn: '', qty: '', rate: '', itemId: '' })), labour: padTo(f.labour, 6, () => ({ desc: '', hsn: '', amount: '' })) } }
+    })
+    toast('Bill filled from the estimate')
+    // eslint-disable-next-line
+  }, [page, job.id])
   const onName = (x) => {
     const name = x.toUpperCase()
     const m = jobs.find((j) => j.id !== job.id && j.customer.name === name && name)
@@ -447,7 +473,12 @@ function Editor({ job, setJob, shop, onBack, backLabel, onPrint, onPdf, onWhatsA
             <section className="card">
               <div className="card-h">
                 <h3>Parts</h3>
-                <button className="btn small" onClick={() => upd(['bill', 'parts'])(linkItems([...b.parts.filter((p) => p.desc), ...e.items.filter((i) => i.name).map((i) => ({ desc: i.name, hsn: '', qty: i.qty || '1', rate: i.price, itemId: '' }))]))}>
+                <button className="btn small" onClick={() => {
+                  const f = estimateToBill(e)
+                  const has = (rows, d) => rows.some((r) => String(r.desc || '').trim().toLowerCase() === d.toLowerCase())
+                  upd(['bill', 'parts'])(linkItems([...b.parts.filter((p) => p.desc), ...f.parts.filter((p) => !has(b.parts, p.desc))]))
+                  upd(['bill', 'labour'])([...b.labour.filter((r) => r.desc || r.amount), ...f.labour.filter((r) => !has(b.labour, r.desc))])
+                }}>
                   Copy from estimate
                 </button>
               </div>
@@ -1395,7 +1426,7 @@ function Panel({ me, route, onLogout }) {
             <DocList key={docKey} kind={docKey} jobs={normJobs} go={go} onPrint={printNow} onPdf={downloadDoc} onDelete={deleteJob} onPay={setPayId} onNew={() => setPick({ kind: docKey })} />
           )}
           {pageOk && docKey && route.id && docJob && (
-            <Editor key={docKey} page={docKey} job={docJob} jobs={normJobs} setJob={setJob} shop={shopFull} inv={inv} stock={stock} canPay={canPay} users={users} onAddStock={setStockForId}
+            <Editor key={docKey} toast={toast} page={docKey} job={docJob} jobs={normJobs} setJob={setJob} shop={shopFull} inv={inv} stock={stock} canPay={canPay} users={users} onAddStock={setStockForId}
               onSwitch={(id) => go(route.page, id)} onGo={(key) => go(DOC_META[key].route, docJob.id)}
               backLabel={DOC_META[docKey].plural} onBack={() => go(route.page)} onPrint={(mode) => printNow(docJob.id, mode)} onPdf={(mode) => downloadDoc(docJob.id, mode)} onWhatsApp={(mode) => { toast('Preparing the PDF…'); pdfNow(docJob.id, mode, 'whatsapp') }} />
           )}
