@@ -606,12 +606,13 @@ td.okc, .okc { color: #1b6b35; } .badc { color: #b3141c; }
 .bt-bank, .bt-terms { padding: 1mm 2mm; }
 .bt-bank + .bt-terms { border-left: 1px solid #000; }
 .bt-title { display: block; font-size: 7.4pt; margin-bottom: .6mm; }
-.bt-body { display: flex; gap: 3mm; align-items: flex-start; }
+.bt-body { display: flex; gap: 3mm; align-items: stretch; }
 .bt-qr { display: flex; flex-direction: column; align-items: center; gap: .6mm; flex: none; }
 .upi-qr { width: 22mm; height: 22mm; display: block; }
 .upi-badge { display: flex; align-items: stretch; width: 22mm; height: 5.2mm; border: .2mm solid #cfcfcf; border-radius: .8mm; overflow: hidden; background: #f4f4f4; }
 .upi-mark { width: 9.5mm; height: 100%; padding: .3mm .5mm; flex: none; }
 .upi-scan { flex: 1; background: #2fbf71; color: #fff; font-size: 4.2pt; font-weight: 800; display: flex; align-items: center; justify-content: center; line-height: 1.05; text-align: center; letter-spacing: .1pt; }
-.bt-lines div { margin-bottom: .5mm; }
+.bt-lines { flex: 1; display: flex; flex-direction: column; justify-content: space-between; font-size: 7.4pt; padding: .5mm 0 3mm; }
+.bt-lines div { margin: 0; }
 .bt-terms ol { margin: 0; padding-left: 4mm; }
 .bt-terms li { margin-bottom: .2mm; }
