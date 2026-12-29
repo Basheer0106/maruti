@@ -99,7 +99,7 @@ function EnquiryForm() {
       ) : (
         <form className="l-form" onSubmit={submit}>
           <label>Your name *<input value={f.name} onChange={u('name')} placeholder="Full name" required /></label>
-          <label>Mobile number *<input value={f.phone} onChange={u('phone')} placeholder="10-digit number" inputMode="numeric" required /></label>
+          <label>Mobile number *<input value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value.replace(/\D/g, '').slice(0, 10) })} placeholder="10-digit number" inputMode="numeric" maxLength={10} required /></label>
           <label>Vehicle (make and model)<input value={f.vehicle} onChange={u('vehicle')} placeholder="e.g. Maruti Swift" /></label>
           <label>Service needed
             <select value={f.service} onChange={u('service')}>

@@ -1,5 +1,15 @@
 // Small shared UI pieces for the newer pages.
-export function F({ label, value, onChange, type = 'text', span, options, placeholder, max, min, list, required }) {
+// keep only the digits (phone, pincode, year…) or a plain decimal number (amounts, quantities, %)
+export const onlyDigits = (v) => String(v ?? '').replace(/\D/g, '')
+export const onlyDecimal = (v) => {
+  const t = String(v ?? '').replace(/[^0-9.]/g, '')
+  const i = t.indexOf('.')
+  return i < 0 ? t : t.slice(0, i + 1) + t.slice(i + 1).replace(/\./g, '')
+}
+
+export function F({ label, value, onChange, type = 'text', span, options, placeholder, max, min, list, required, digits, maxLength }) {
+  const numeric = type === 'number'
+  const clean = digits ? onlyDigits : numeric ? onlyDecimal : null
   return (
     <label className={'f' + (span ? ' span' + span : '')}>
       <span>{label}{required ? ' *' : ''}</span>
@@ -10,7 +20,7 @@ export function F({ label, value, onChange, type = 'text', span, options, placeh
       ) : type === 'area' ? (
         <textarea rows={3} value={value ?? ''} onChange={(e) => onChange(e.target.value)} placeholder={placeholder} />
       ) : (
-        <input type={type} value={value ?? ''} onChange={(e) => onChange(e.target.value)} placeholder={placeholder} max={max} min={min} list={list} inputMode={type === 'number' ? 'decimal' : undefined} />
+        <input type={numeric ? 'text' : type} value={value ?? ''} onChange={(e) => onChange(clean ? clean(e.target.value) : e.target.value)} placeholder={placeholder} max={max} min={min} list={list} maxLength={maxLength} inputMode={digits ? 'numeric' : numeric ? 'decimal' : undefined} />
       )}
     </label>
   )

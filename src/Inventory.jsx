@@ -33,7 +33,7 @@ function ItemModal({ item, onSave, onClose }) {
         <F label="Item / part name" span={2} required value={it.name} onChange={u('name')} />
         <div className="f"><span>Item no</span><div className="readonly">{it.code || 'auto'}</div></div>
         <F label="Part no" value={it.partNo} onChange={u('partNo')} />
-        <F label="HSN / SAC" value={it.hsn} onChange={u('hsn')} />
+        <F label="HSN / SAC" digits value={it.hsn} onChange={u('hsn')} />
         <F label="Unit" value={it.unit} onChange={u('unit')} options={['Nos', 'Ltr', 'Set', 'Kg', 'Mtr']} />
         <F label="Opening stock" type="number" value={it.opening} onChange={u('opening')} />
         <F label="Buying price (incl. GST)" type="number" value={it.buyPrice} onChange={u('buyPrice')} />
@@ -68,7 +68,7 @@ export function PurchaseModal({ items, onSave, onClose, defaultItemId }) {
         {isNew && (
           <>
             <F label="New item name" span={2} required value={ni.name} onChange={(v) => setNi({ ...ni, name: v })} />
-            <F label="HSN / SAC" value={ni.hsn} onChange={(v) => setNi({ ...ni, hsn: v })} />
+            <F label="HSN / SAC" digits value={ni.hsn} onChange={(v) => setNi({ ...ni, hsn: v })} />
             <F label="Selling price" type="number" value={ni.sellPrice} onChange={(v) => setNi({ ...ni, sellPrice: v })} />
           </>
         )}
