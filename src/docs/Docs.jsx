@@ -75,7 +75,7 @@ function BankAndTerms({ shop, job, due, note }) {
               </span></div>
             )}
             <div className="bt-lines">
-              <div>Account holder's name : {b.accountName}</div>
+              <div>Account Holder's Name : {b.accountName}</div>
               <div>Account No. : {b.accountNo}</div>
               <div>IFSC code : {b.ifsc}</div>
               <div>Name : {[b.bankName, b.branch].filter(Boolean).join(', ')}</div>
