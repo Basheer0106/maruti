@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url'
 import { DB_PATH, db, legacy, transaction } from './db.js'
 import { COLLECTIONS, PERMS, backfillDocNumbers, clearAll, createUser, ensureBankDefault, getCounters, getDoc, getShop, importLegacy, listAll, permsOf, putShop, raiseCounters, remove, setPerms, takeCounters, upsert } from './repo.js'
 import { backupPath, createBackup, deleteBackup, isBackupName, listBackups, startAutoBackup } from './backup.js'
-import { can, checkPassword, createSession, destroySession, destroyUserSessions, hashPassword, publicUser, userFromToken, withPerms } from './auth.js'
+import { can, checkPassword, createSession, passwordProblem, destroySession, destroyUserSessions, hashPassword, publicUser, userFromToken, withPerms } from './auth.js'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const DIST = path.resolve(here, '../dist')
@@ -125,7 +125,7 @@ async function api(req, res, url) {
   if (p[0] === 'me' && p[1] === 'password' && m === 'POST') {
     const b = await readBody(req)
     if (!checkPassword(String(b.current ?? ''), me.pw)) bad('Current password is wrong.', 400)
-    if (String(b.next ?? '').length < 6) bad('New password must be at least 6 characters.')
+    { const why = passwordProblem(b.next); if (why) bad(why) }
     db.prepare('UPDATE users SET pw = ? WHERE id = ?').run(hashPassword(String(b.next)), me.id)
     return send(res, 200, { ok: true })
   }
@@ -147,7 +147,7 @@ async function api(req, res, url) {
     if (m === 'POST' && !p[1]) {
       const b = await readBody(req)
       const f = fields(b)
-      if (String(b.password ?? '').length < 6) bad('Password must be at least 6 characters.')
+      { const why = passwordProblem(b.password); if (why) bad(why) }
       if (db.prepare('SELECT 1 FROM users WHERE username = ?').get(f.username)) bad('That username is already used.', 409)
       const id = crypto.randomUUID()
       transaction(() => createUser({ id, username: f.username, name: f.name, role: 'staff', boss: f.boss, active: f.active, perms: f.perms, pw: hashPassword(String(b.password)) }))
@@ -162,6 +162,7 @@ async function api(req, res, url) {
         return send(res, 200, { ok: true })
       }
       const b = await readBody(req)
+      if (b.password) { const why = passwordProblem(b.password); if (why) bad(why) }
       const f = fields(b, u)
       if (db.prepare('SELECT 1 FROM users WHERE username = ? AND id <> ?').get(f.username, u.id)) bad('That username is already used.', 409)
       transaction(() => {
@@ -169,7 +170,6 @@ async function api(req, res, url) {
         if (u.role !== 'super') setPerms(u.id, f.perms)
       })
       if (b.password) {
-        if (String(b.password).length < 6) bad('Password must be at least 6 characters.')
         db.prepare('UPDATE users SET pw = ? WHERE id = ?').run(hashPassword(String(b.password)), u.id)
         destroyUserSessions(u.id)
       }

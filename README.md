@@ -18,7 +18,7 @@ npm run seed:demo    # optional: 4 demo customers, 5 items, expenses and 10 staf
 For development with auto-reload run two terminals: `npm run server` and `npm run dev` (website on http://localhost:5188, which forwards `/api` to the backend).
 
 ## First login
-The first start creates two super admins: **admin1** and **admin2**, password **Maruthi@123** (or the value of `ADMIN_PASSWORD` if you set it before the first start). **Change both passwords right away** (sidebar > Change password). The demo staff (`staff1a`…`staff2e`) use password `Staff@123` (`STAFF_PASSWORD` to change); delete them or reset their passwords before real use.
+The first start creates two super admins: **admin1** and **admin2**, password **Maruthi@123** (or the value of `ADMIN_PASSWORD` if you set it before the first start). **Change both passwords right away** (sidebar > Change password). Every new password must have at least 8 characters with an uppercase letter, a lowercase letter, a number and a special character, and no spaces (existing passwords keep working until they are changed). The demo staff (`staff1a`…`staff2e`) use password `Staff@123` (`STAFF_PASSWORD` to change); delete them or reset their passwords before real use.
 
 ## Settings (environment variables, all optional)
 | Name | Meaning |

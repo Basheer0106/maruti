@@ -1,13 +1,23 @@
 import { useState } from 'react'
 import { F, Modal, downloadCSV } from './ui.jsx'
-import { PERMS, newStaff } from './auth.js'
+import { PASSWORD_RULES, PERMS, newStaff, passwordOk } from './auth.js'
 import { api } from './api.js'
 import { waLink } from './config.js'
 
+// a random password that always follows the rules (upper, lower, number, special character)
 const genPw = () => {
-  const c = 'abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789'
-  const a = new Uint32Array(8); crypto.getRandomValues(a)
-  return [...a].map((n) => c[n % c.length]).join('') + '@7'
+  const pick = (set, n) => { const a = new Uint32Array(n); crypto.getRandomValues(a); return [...a].map((x) => set[x % set.length]) }
+  const chars = [...pick('ABCDEFGHJKLMNPQRSTUVWXYZ', 3), ...pick('abcdefghjkmnpqrstuvwxyz', 4), ...pick('23456789', 3), ...pick('@#$%&!', 2)]
+  const r = new Uint32Array(chars.length); crypto.getRandomValues(r)
+  return chars.map((c, i) => [c, r[i]]).sort((x, y) => x[1] - y[1]).map((x) => x[0]).join('')
+}
+// live checklist under a password box
+function PwRules({ pw }) {
+  return (
+    <ul className="pw-rules">
+      {PASSWORD_RULES.map(([label, test]) => <li key={label} className={test(pw) ? 'ok' : ''}>{test(pw) ? '✓' : '○'} {label}</li>)}
+    </ul>
+  )
 }
 
 function Credentials({ cred, onClose }) {
@@ -36,7 +46,7 @@ function UserModal({ user, isNew, users, onSave, onClose }) {
   const [pw, setPw] = useState('')
   const super_ = u.role === 'super'
   const taken = users.some((x) => x.id !== u.id && x.username.toLowerCase() === u.username.trim().toLowerCase())
-  const ok = u.name.trim() && u.username.trim() && !taken && (!isNew ? true : pw.length >= 6) && (pw === '' || pw.length >= 6)
+  const ok = u.name.trim() && u.username.trim() && !taken && (!isNew ? true : passwordOk(pw)) && (pw === '' || passwordOk(pw))
   const setPerm = (k, v) => setU({ ...u, perms: { ...u.perms, [k]: v } })
   const all = (v) => setU({ ...u, perms: Object.fromEntries(PERMS.map(([k]) => [k, v])) })
   return (
@@ -45,12 +55,13 @@ function UserModal({ user, isNew, users, onSave, onClose }) {
         <F label="Full name" required value={u.name} onChange={(v) => setU({ ...u, name: v })} />
         <F label="Username" required value={u.username} onChange={(v) => setU({ ...u, username: v.replace(/\s/g, '') })} />
         {u.role !== 'super' && <F label="Reports to (super admin)" value={u.boss || ''} onChange={(v) => setU({ ...u, boss: v })} options={[['', '— none —'], ...bosses.map((x) => [x.id, x.name])]} />}
-        <label className="f"><span>{isNew ? 'Password (min 6 characters)' : 'New password (leave blank to keep)'}</span>
+        <label className="f"><span>{isNew ? 'Password' : 'New password (leave blank to keep)'}</span>
           <div className="inline">
             <input type={show ? 'text' : 'password'} value={pw} onChange={(e) => setPw(e.target.value)} autoComplete="new-password" />
             <button type="button" className="btn small" onClick={() => { setPw(genPw()); setShow(true) }}>Generate</button>
           </div>
         </label>
+        {(isNew || pw) && <div className="span2"><PwRules pw={pw} /></div>}
       </div>
       {taken && <p className="hint" style={{ color: '#b3141c' }}>That username is already used.</p>}
       <div className="card-h" style={{ marginTop: 16 }}>
@@ -85,13 +96,14 @@ export function ChangePassword({ onSave, onClose }) {
   const [b, setB] = useState('')
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
-  const ok = cur && a.length >= 6 && a === b && !busy
+  const ok = cur && passwordOk(a) && a === b && !busy
   const go = async () => { setBusy(true); setErr(''); try { await onSave(cur, a) } catch (e) { setErr(e.message); setBusy(false) } }
   return (
     <Modal title="Change my password" onClose={onClose}>
       <div className="fgrid">
         <F label="Current password" type="password" span={3} value={cur} onChange={setCur} />
-        <F label="New password (min 6)" type="password" span={3} value={a} onChange={setA} />
+        <F label="New password" type="password" span={3} value={a} onChange={setA} />
+        <div className="span3"><PwRules pw={a} /></div>
         <F label="Repeat new password" type="password" span={3} value={b} onChange={setB} />
       </div>
       <div className="modal-actions">

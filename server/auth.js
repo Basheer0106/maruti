@@ -3,6 +3,18 @@ import crypto from 'node:crypto'
 import { db } from './db.js'
 import { PERMS, permsOf } from './repo.js'
 
+// Rules for every NEW password (login with an older password still works until it is changed).
+export const passwordProblem = (pw) => {
+  const p = String(pw ?? '')
+  if (p.length < 8) return 'Password must be at least 8 characters.'
+  if (/\s/.test(p)) return 'Password cannot contain spaces.'
+  if (!/[A-Z]/.test(p)) return 'Password needs an uppercase letter (A-Z).'
+  if (!/[a-z]/.test(p)) return 'Password needs a lowercase letter (a-z).'
+  if (!/[0-9]/.test(p)) return 'Password needs a number (0-9).'
+  if (!/[^A-Za-z0-9]/.test(p)) return 'Password needs a special character (for example @ # $ % & !).'
+  return ''
+}
+
 export const hashPassword = (pw) => {
   const salt = crypto.randomBytes(16)
   return salt.toString('hex') + ':' + crypto.scryptSync(pw, salt, 64).toString('hex')

@@ -619,3 +619,7 @@ td.okc, .okc { color: #1b6b35; } .badc { color: #b3141c; }
 
 /* short values (amounts, status and stock tags) never split over two lines inside tables */
 .tbl td.r, .tbl th.r, .tag, .stock { white-space: nowrap; }
+
+.pw-rules { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 2px 14px; font-size: 12px; color: var(--mut); }
+.pw-rules li.ok { color: #1b7a3a; font-weight: 600; }
+@media (max-width: 600px) { .pw-rules { grid-template-columns: 1fr; } }
