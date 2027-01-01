@@ -616,3 +616,6 @@ td.okc, .okc { color: #1b6b35; } .badc { color: #b3141c; }
 .bt-lines div { margin: 0; }
 .bt-terms ol { margin: 0; padding-left: 4mm; }
 .bt-terms li { margin-bottom: .2mm; }
+
+/* short values (amounts, status and stock tags) never split over two lines inside tables */
+.tbl td.r, .tbl th.r, .tag, .stock { white-space: nowrap; }

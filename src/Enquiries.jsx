@@ -41,9 +41,9 @@ export default function Enquiries({ toast }) {
                 <tr key={r.id}>
                   <td className="nw">{when(r.createdAt)}</td>
                   <td><b>{r.name}</b></td>
-                  <td><a href={'tel:' + r.phone}>{r.phone}</a></td>
+                  <td className="nw"><a href={'tel:' + r.phone}>{r.phone}</a></td>
                   <td>{r.vehicle}</td>
-                  <td>{r.service}</td>
+                  <td className="nw">{r.service}</td>
                   <td style={{ maxWidth: 260 }}>{r.message}</td>
                   <td><select value={r.status} onChange={(e) => setStatus(r, e.target.value)}>{STATUSES.map((s) => <option key={s}>{s}</option>)}</select></td>
                   <td className="acts">

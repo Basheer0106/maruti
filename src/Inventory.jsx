@@ -158,7 +158,7 @@ export default function Inventory({ inv, setInv, jobs, toast, canEdit = true }) 
                 return (
                   <tr key={i.id}>
                     <td><b>{i.name}</b>{i.partNo && <div className="sub">Part no: {i.partNo}</div>}</td>
-                    <td className="nw">{i.code}</td><td>{i.hsn}</td>
+                    <td className="nw">{i.code}</td><td className="nw">{i.hsn}</td>
                     <td className="r">{m.in}</td><td className="r">{m.out}</td>
                     <td><span className={'stock ' + (m.stock > 0 ? 'okk' : m.stock === 0 ? 'low' : 'out')}>{m.stock > 0 ? `Avail · ${m.stock} ${i.unit === 'Nos' ? 'pcs' : i.unit}` : m.stock === 0 ? '0 · Out of stock' : `${m.stock} · Short`}</span></td>
                     <td className="r">{money(num(i.sellPrice), true)}</td>
@@ -191,7 +191,7 @@ export default function Inventory({ inv, setInv, jobs, toast, canEdit = true }) 
               <tbody>
                 {purchases.map((p) => (
                   <tr key={p.id}>
-                    <td className="nw">{fmtDate(p.date)}</td><td>{p.supplier}</td><td>{p.billNo}</td><td><b>{itemName(p.itemId)}</b></td>
+                    <td className="nw">{fmtDate(p.date)}</td><td className="nw">{p.supplier}</td><td className="nw">{p.billNo}</td><td className="nw"><b>{itemName(p.itemId)}</b></td>
                     <td className="r">{p.qty}</td><td className="r">{money(num(p.rate))}</td><td className="r">{money(purchaseCalc(p).gst)}</td><td className="r">{money(purchaseCalc(p).total)}</td>
                     <td className="acts">{canEdit && <button className="btn small danger" onClick={() => window.confirm('Delete this purchase? Stock will go down.') && setInv((d) => ({ ...d, purchases: d.purchases.filter((x) => x.id !== p.id) }))}>Delete</button>}</td>
                   </tr>

@@ -574,7 +574,7 @@ function Customers({ jobs, onOpen, onNew, onNewVisit, onDelete, onStatus, onPay 
                 <td className="nw">{j.customer.phone}</td>
                 <td className="nw">{j.vehicle.no}</td>
                 <td className="nw">{j.vehicle.model} {j.vehicle.year}</td>
-                <td>{j.vehicle.service}</td>
+                <td className="nw">{j.vehicle.service}</td>
                 <td className="nw">{j.jobcard.no}</td>
                 <td className="r">{money(calcBill(j.bill).net || calcEstimate(j.estimate).net, true)}</td>
                 <td className="r okc">{paidOf(j) ? money(paidOf(j)) : <span className="sub">—</span>}</td>
@@ -874,8 +874,8 @@ function Dashboard({ jobs, go, onNewJob }) {
                 <tr key={j.id} className="click" onClick={() => go('customers', j.id)}>
                   <td className="nw">{fmtDate(j.createdAt)}</td>
                   <td><b>{cname(j)}</b></td>
-                  <td>{j.vehicle.no} <span className="sub">{j.vehicle.model}</span></td>
-                  <td>{j.vehicle.service}</td>
+                  <td className="nw">{j.vehicle.no} <span className="sub">{j.vehicle.model}</span></td>
+                  <td className="nw">{j.vehicle.service}</td>
                   <td className="r">{money(netOf(j), true)}</td>
                   <td><StatusTag s={j.status} /></td>
                 </tr>
@@ -978,11 +978,11 @@ function DocList({ kind, jobs, go, onPrint, onPdf, onNew, onDelete, onPay }) {
           <tbody>
             {rows.map((j) => (
               <tr key={j.id} className="click" onClick={() => go(m.route, j.id)}>
-                <td><b>{m.ref(j)}</b></td>
+                <td className="nw"><b>{m.ref(j)}</b></td>
                 <td className="nw">{fmtDate(m.date(j))}</td>
-                <td><b>{cname(j)}</b><div className="sub">{j.customer.phone}</div></td>
-                <td>{j.vehicle.no}<div className="sub">{j.vehicle.model} {j.vehicle.year}</div></td>
-                <td>{j.vehicle.service}</td>
+                <td className="nw"><b>{cname(j)}</b><div className="sub">{j.customer.phone}</div></td>
+                <td className="nw">{j.vehicle.no}<div className="sub">{j.vehicle.model} {j.vehicle.year}</div></td>
+                <td className="nw">{j.vehicle.service}</td>
                 <td className="r">{m.amount(j) ? money(m.amount(j)) : <span className="sub">—</span>}</td>
                 <td><StatusTag s={j.status} /></td>
                 {m === DOC_META.invoice && <><td className="r okc">{paidOf(j) ? money(paidOf(j)) : <span className="sub">—</span>}</td><td className="r">{billNet(j) ? <b className={dueOf(j) ? 'badc' : 'okc'}>{money(dueOf(j))}</b> : <span className="sub">—</span>}</td><td><PayTag j={j} /></td></>}
@@ -1031,10 +1031,10 @@ function CustomersPage({ jobs, go, onAdd }) {
               return (
                 <tr key={g.key} className="click" onClick={() => go('customers', g.rep.id)}>
                   <td><div className="cell-av"><span className="avatar sm">{(c.name || '?').trim()[0]}</span><b>{cname(g.rep)}</b></div></td>
-                  <td>{c.phone}</td>
+                  <td className="nw">{c.phone}</td>
                   <td className="sub">{c.email}</td>
                   <td className="sub clip">{c.address}</td>
-                  <td>{c.pincode}</td>
+                  <td className="nw">{c.pincode}</td>
                   <td>{g.vehicles}</td>
                   <td>{g.jobs.length}</td>
                   <td className="r">{money(g.billed, true)}</td>
@@ -1136,9 +1136,9 @@ function CustomerDetail({ jobs, repId, go, onUpdate, onNewJob, onPrint, onPdf, o
                 {group.map((j) => (
                   <tr key={j.id}>
                     <td className="nw">{fmtDate(j.createdAt)}</td>
-                    <td>{j.vehicle.no} <span className="sub">{j.vehicle.model}</span></td>
-                    <td>{j.vehicle.service}</td>
-                    <td>{j.jobcard.no}</td>
+                    <td className="nw">{j.vehicle.no} <span className="sub">{j.vehicle.model}</span></td>
+                    <td className="nw">{j.vehicle.service}</td>
+                    <td className="nw">{j.jobcard.no}</td>
                     <td className="r">{money(netOf(j), true)}</td>
                     <td className="r okc">{paidOf(j) ? money(paidOf(j)) : <span className="sub">—</span>}</td>
                     <td className="r">{billNet(j) ? <b className={dueOf(j) ? 'badc' : 'okc'}>{money(dueOf(j))}</b> : <span className="sub">—</span>}</td>
@@ -1160,10 +1160,10 @@ function CustomerDetail({ jobs, repId, go, onUpdate, onNewJob, onPrint, onPdf, o
             <tbody>
               {group.map((j) => (
                 <tr key={j.id} className="click" onClick={() => go(m.route, j.id)}>
-                  <td><b>{m.ref(j)}</b></td>
+                  <td className="nw"><b>{m.ref(j)}</b></td>
                   <td className="nw">{fmtDate(m.date(j))}</td>
-                  <td>{j.vehicle.no} <span className="sub">{j.vehicle.model}</span></td>
-                  <td>{j.vehicle.service}</td>
+                  <td className="nw">{j.vehicle.no} <span className="sub">{j.vehicle.model}</span></td>
+                  <td className="nw">{j.vehicle.service}</td>
                   <td className="r">{m.amount(j) ? money(m.amount(j)) : <span className="sub">—</span>}</td>
                   <td><StatusTag s={j.status} /></td>
                 {m === DOC_META.invoice && <><td className="r okc">{paidOf(j) ? money(paidOf(j)) : <span className="sub">—</span>}</td><td className="r">{billNet(j) ? <b className={dueOf(j) ? 'badc' : 'okc'}>{money(dueOf(j))}</b> : <span className="sub">—</span>}</td><td><PayTag j={j} /></td></>}

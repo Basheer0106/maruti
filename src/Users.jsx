@@ -139,10 +139,10 @@ export default function Users({ users, refresh, me, toast }) {
           <tbody>
             {users.map((u) => (
               <tr key={u.id}>
-                <td><b>{u.name}</b> {u.id === me.id && <span className="hint">(you)</span>}</td>
-                <td>{u.username}</td>
-                <td><span className={'tag ' + (u.role === 'super' ? 'Ready' : 'Open')}>{u.role === 'super' ? 'Super admin' : 'Staff'}</span></td>
-                <td>{u.role === 'super' ? <span className="sub">—</span> : users.find((x) => x.id === u.boss)?.name || <span className="sub">—</span>}</td>
+                <td className="nw"><b>{u.name}</b> {u.id === me.id && <span className="hint">(you)</span>}</td>
+                <td className="nw">{u.username}</td>
+                <td className="nw"><span className={'tag ' + (u.role === 'super' ? 'Ready' : 'Open')}>{u.role === 'super' ? 'Super admin' : 'Staff'}</span></td>
+                <td className="nw">{u.role === 'super' ? <span className="sub">—</span> : users.find((x) => x.id === u.boss)?.name || <span className="sub">—</span>}</td>
                 <td className="sub">{count(u)}</td>
                 <td>{u.active ? 'Active' : <span style={{ color: '#b3141c' }}>Disabled</span>}</td>
                 <td className="acts">
