@@ -628,3 +628,5 @@ td.okc, .okc { color: #1b6b35; } .badc { color: #b3141c; }
 .pwbox input { width: 100%; padding-right: 38px; }
 .pwbox .eye { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); border: 0; background: none; color: var(--mut); cursor: pointer; padding: 6px; display: flex; border-radius: 6px; }
 .pwbox .eye:hover { color: var(--ink, #111); background: rgba(0,0,0,.05); }
+
+.ferr { color: #b3141c; font-size: 11px; font-style: normal; text-transform: none; letter-spacing: 0; font-weight: 600; }

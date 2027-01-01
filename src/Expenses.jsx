@@ -48,7 +48,7 @@ export default function Expenses({ expenses, setExpenses, toast, user, canEdit =
             <F label="Date" type="date" max={today} value={form.date} onChange={u('date')} />
             <F label="Category" value={form.category} onChange={u('category')} options={EXPENSE_CATEGORIES} />
             <F label="Paid by" value={form.mode} onChange={u('mode')} options={PAY_MODES} />
-            <F label={isOther ? 'What is this expense? *' : 'Details'} span={2} required={isOther} value={form.note} onChange={u('note')} placeholder={isOther ? 'Type what this expense is for' : 'e.g. Salary – Murugan, December'} />
+            <F label={isOther ? 'What is this expense? *' : 'Details'} span={2} maxLength={200} required={isOther} value={form.note} onChange={u('note')} placeholder={isOther ? 'Type what this expense is for' : 'e.g. Salary – Murugan, December'} />
             <F label="Amount (₹)" type="number" required value={form.amount} onChange={u('amount')} placeholder="0" />
           </div>
           <div className="modal-actions">

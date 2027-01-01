@@ -138,7 +138,7 @@ async function api(req, res, url) {
     }
     if (me.role !== 'super') bad('Only a super admin can do this.', 403)
     const fields = (b, existing) => {
-      const name = clean(b.name, 80), username = clean(b.username, 40).replace(/\s/g, '')
+      const name = clean(b.name, 60), username = clean(b.username, 30).replace(/\s/g, '')
       if (!name || !username) bad('Name and username are required.')
       const boss = clean(b.boss, 64)
       if (boss && !db.prepare("SELECT 1 FROM users WHERE id = ? AND role = 'super'").get(boss)) bad('Reports-to must be a super admin.')

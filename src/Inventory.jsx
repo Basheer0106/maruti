@@ -30,10 +30,10 @@ function ItemModal({ item, onSave, onClose }) {
   return (
     <Modal title={item.name ? 'Edit item' : 'Add inventory item'} onClose={onClose}>
       <div className="fgrid">
-        <F label="Item / part name" span={2} required value={it.name} onChange={u('name')} />
+        <F label="Item / part name" maxLength={100} span={2} required value={it.name} onChange={u('name')} />
         <div className="f"><span>Item no</span><div className="readonly">{it.code || 'auto'}</div></div>
-        <F label="Part no" value={it.partNo} onChange={u('partNo')} />
-        <F label="HSN / SAC" digits value={it.hsn} onChange={u('hsn')} />
+        <F label="Part no" maxLength={40} value={it.partNo} onChange={u('partNo')} />
+        <F label="HSN / SAC" maxLength={8} digits value={it.hsn} onChange={u('hsn')} />
         <F label="Unit" value={it.unit} onChange={u('unit')} options={['Nos', 'Ltr', 'Set', 'Kg', 'Mtr']} />
         <F label="Opening stock" type="number" value={it.opening} onChange={u('opening')} />
         <F label="Buying price (incl. GST)" type="number" value={it.buyPrice} onChange={u('buyPrice')} />
@@ -62,17 +62,17 @@ export function PurchaseModal({ items, onSave, onClose, defaultItemId }) {
     <Modal title="Add purchase (stock in)" onClose={onClose}>
       <div className="fgrid">
         <F label="Purchase date" type="date" max={today} value={p.date} onChange={u('date')} />
-        <F label="Supplier" span={2} value={p.supplier} onChange={u('supplier')} placeholder="Shop / dealer name" />
-        <F label="Supplier bill no" value={p.billNo} onChange={u('billNo')} />
+        <F label="Supplier" maxLength={80} span={2} value={p.supplier} onChange={u('supplier')} placeholder="Shop / dealer name" />
+        <F label="Supplier bill no" maxLength={30} value={p.billNo} onChange={u('billNo')} />
         <F label="Item" span={2} value={p.itemId} onChange={(v) => setP({ ...p, itemId: v, partNo: items.find((i) => i.id === v)?.partNo || '' })} options={[...items.map((i) => [i.id, i.name]), ['__new', '+ New item…']]} />
         {isNew && (
           <>
-            <F label="New item name" span={2} required value={ni.name} onChange={(v) => setNi({ ...ni, name: v })} />
-            <F label="HSN / SAC" digits value={ni.hsn} onChange={(v) => setNi({ ...ni, hsn: v })} />
+            <F label="New item name" maxLength={100} span={2} required value={ni.name} onChange={(v) => setNi({ ...ni, name: v })} />
+            <F label="HSN / SAC" maxLength={8} digits value={ni.hsn} onChange={(v) => setNi({ ...ni, hsn: v })} />
             <F label="Selling price" type="number" value={ni.sellPrice} onChange={(v) => setNi({ ...ni, sellPrice: v })} />
           </>
         )}
-        <F label="Part number" span={3} value={p.partNo} onChange={u('partNo')} placeholder="Manufacturer / supplier part number" />
+        <F label="Part number" maxLength={40} span={3} value={p.partNo} onChange={u('partNo')} placeholder="Manufacturer / supplier part number" />
         <F label="Quantity" type="number" required value={p.qty} onChange={u('qty')} />
         <F label="Buying rate (per unit)" type="number" required value={p.rate} onChange={u('rate')} />
         <F label="GST %" type="number" value={p.gst} onChange={u('gst')} />

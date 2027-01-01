@@ -52,8 +52,8 @@ function UserModal({ user, isNew, users, onSave, onClose }) {
   return (
     <Modal title={isNew ? 'Add user' : 'Edit user'} onClose={onClose} wide>
       <div className="fgrid">
-        <F label="Full name" required value={u.name} onChange={(v) => setU({ ...u, name: v })} />
-        <F label="Username" required value={u.username} onChange={(v) => setU({ ...u, username: v.replace(/\s/g, '') })} />
+        <F label="Full name" maxLength={60} required value={u.name} onChange={(v) => setU({ ...u, name: v })} />
+        <F label="Username" maxLength={30} required value={u.username} onChange={(v) => setU({ ...u, username: v.replace(/\s/g, '') })} />
         {u.role !== 'super' && <F label="Reports to (super admin)" value={u.boss || ''} onChange={(v) => setU({ ...u, boss: v })} options={[['', '— none —'], ...bosses.map((x) => [x.id, x.name])]} />}
         <label className="f"><span>{isNew ? 'Password' : 'New password (leave blank to keep)'}</span>
           <div className="inline">

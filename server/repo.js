@@ -8,6 +8,27 @@ const N = (v) => { if (v === '' || v === null || v === undefined) return null; c
 const S = (v) => (v === null || v === undefined ? '' : String(v)) // number -> string for the form fields
 const B = (v) => (v ? 1 : 0)
 const lookup = (table, value) => { const v = T(value).trim(); if (v) db.prepare(`INSERT OR IGNORE INTO ${table} (name) VALUES (?)`).run(v); return v || null }
+// maximum text lengths (the website enforces the same while typing; this keeps anything pasted or sent directly within them)
+const cap = (o, spec) => {
+  if (o === null || o === undefined) return o
+  if (Array.isArray(spec)) return Array.isArray(o) ? o.map((x) => cap(x, spec[0])) : o
+  if (typeof spec === 'number') return typeof o === 'string' ? o.slice(0, spec) : o
+  if (typeof spec === 'object' && typeof o === 'object') { const r = { ...o }; for (const k of Object.keys(spec)) if (k in r) r[k] = cap(r[k], spec[k]); return r }
+  return o
+}
+const CAP_JOB = {
+  customer: { title: 10, name: 60, address: 200, pincode: 6, state: 40, phone: 20, email: 80, gstin: 15 },
+  vehicle: { no: 15, chassis: 20, model: 40, year: 4, colour: 20, service: 40, insurance: 60 },
+  slip: { no: 30, voice: [100], parts: [{ desc: 100 }], labour: [{ desc: 100 }] },
+  estimate: { no: 30, note: 300, items: [{ name: 100 }] },
+  jobcard: { no: 30, technician: 60, remark: 300, process: { service: 30, roadTest: 30, washing: 30, finalInspection: 30 } },
+  bill: { invoiceNo: 30, preNo: 30, remarks: 300, insurance: 60, ins: 40, insEmail: 80, pan: 10, parts: [{ desc: 100, hsn: 8 }], labour: [{ desc: 100, hsn: 8 }] },
+  payments: [{ ref: 60 }],
+}
+const CAP_ITEM = { code: 20, name: 100, partNo: 40, hsn: 8, unit: 10 }
+const CAP_PURCHASE = { supplier: 80, billNo: 30 }
+const CAP_EXPENSE = { category: 40, note: 200 }
+const CAP_SHOP = { shopName: 60, tagline: 100, address: 200, phone: 40, email: 80, gstin: 15, terms: 2000, bank: { accountName: 60, bankName: 60, branch: 60, accountNo: 20, accountType: 30, ifsc: 11, upiId: 60 } }
 const pad = (arr, n, make) => { const a = [...arr]; while (a.length < n) a.push(make()); return a }
 const rows = (sql, ...args) => db.prepare(sql).all(...args)
 const one = (sql, ...args) => db.prepare(sql).get(...args)
@@ -65,7 +86,8 @@ export function getShop() {
   const terms = rows('SELECT text FROM shop_terms ORDER BY position').map((x) => x.text).join('\n')
   return { v: r.version, shopName: r.shop_name, tagline: r.tagline, address: r.address, phone: r.phone, email: r.email, gstin: r.gstin, terms, counters: getCounters(), bank: getBank() || DEFAULT_BANK }
 }
-export function putShop(s) {
+export function putShop(s0) {
+  const s = cap(s0, CAP_SHOP)
   db.prepare(`INSERT INTO shop_settings (id, shop_name, tagline, address, phone, email, gstin, version) VALUES (1, ?, ?, ?, ?, ?, ?, ?)
     ON CONFLICT(id) DO UPDATE SET shop_name = excluded.shop_name, tagline = excluded.tagline, address = excluded.address, phone = excluded.phone, email = excluded.email, gstin = excluded.gstin, version = excluded.version`)
     .run(T(s.shopName) || 'MARUTHI MOTORS', T(s.tagline), T(s.address), T(s.phone), T(s.email), T(s.gstin), Number(s.v) || 2)
@@ -148,7 +170,8 @@ function cleanupOrphans() {
   db.exec('DELETE FROM customers WHERE id NOT IN (SELECT customer_id FROM jobs)')
 }
 
-export function saveJob(d) {
+export function saveJob(d0) {
+  const d = cap(d0, CAP_JOB)
   const c = d.customer || {}, v = d.vehicle || {}, sl = d.slip || {}, es = d.estimate || {}, jc = d.jobcard || {}, bl = d.bill || {}
   // customer: found by phone (or by name when there is no phone), otherwise created; its details are kept up to date
   const phone = T(c.phone).trim(), name = T(c.name).trim()
@@ -216,7 +239,8 @@ export function deleteJob(id) { db.prepare('DELETE FROM jobs WHERE id = ?').run(
 // =====================================================================================
 const itemDoc = (r) => ({ id: r.id, code: r.code, name: r.name, partNo: r.part_no, hsn: r.hsn, unit: r.unit || 'Nos', buyPrice: S(r.buy_price), sellPrice: S(r.sell_price), minStock: S(r.min_stock), opening: S(r.opening_stock) })
 export const loadItems = () => rows('SELECT * FROM items ORDER BY rowid').map(itemDoc)
-export function saveItem(d) {
+export function saveItem(d0) {
+  const d = cap(d0, CAP_ITEM)
   const unit = lookup('units', d.unit || 'Nos')
   db.prepare(`INSERT INTO items (id, code, name, part_no, hsn, unit, buy_price, sell_price, min_stock, opening_stock) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     ON CONFLICT(id) DO UPDATE SET code = excluded.code, name = excluded.name, part_no = excluded.part_no, hsn = excluded.hsn, unit = excluded.unit,
@@ -229,7 +253,8 @@ export const loadPurchases = () => rows(`
   SELECT l.id, l.item_id, l.qty, l.rate, l.gst_pct, l.rate_includes_gst, b.bill_no, b.bill_date, s.name AS supplier
   FROM purchase_lines l JOIN purchase_bills b ON b.id = l.bill_id JOIN suppliers s ON s.id = b.supplier_id ORDER BY l.rowid`)
   .map((r) => ({ id: r.id, date: r.bill_date, supplier: r.supplier, billNo: r.bill_no, itemId: r.item_id, qty: S(r.qty), rate: S(r.rate), gst: S(r.gst_pct), inc: !!r.rate_includes_gst }))
-export function savePurchase(d) {
+export function savePurchase(d0) {
+  const d = cap(d0, CAP_PURCHASE)
   const sname = T(d.supplier).trim()
   db.prepare('INSERT OR IGNORE INTO suppliers (name) VALUES (?)').run(sname)
   const sup = one('SELECT id FROM suppliers WHERE name = ?', sname)
@@ -244,7 +269,8 @@ export function deletePurchase(id) { db.prepare('DELETE FROM purchase_lines WHER
 
 export const loadExpenses = () => rows('SELECT e.*, u.name AS by_name FROM expenses e LEFT JOIN users u ON u.id = e.entered_by ORDER BY e.rowid')
   .map((r) => ({ id: r.id, date: r.spent_on, category: r.category, note: r.note, amount: S(r.amount), mode: r.mode || 'Cash', by: r.by_name || '' }))
-export function saveExpense(d) {
+export function saveExpense(d0) {
+  const d = cap(d0, CAP_EXPENSE)
   const cat = lookup('expense_categories', d.category) || 'Other'
   const mode = lookup('payment_modes', d.mode)
   const by = one('SELECT id FROM users WHERE name = ?', T(d.by))

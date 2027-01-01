@@ -1,5 +1,7 @@
 // Small shared UI pieces for the newer pages.
 import { useState } from 'react'
+export const emailOk = (v) => !String(v || '').trim() || /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(String(v).trim())
+export const mobileOk = (v) => String(v || '').replace(/\D/g, '').length === 10
 // keep only the digits (phone, pincode, year…) or a plain decimal number (amounts, quantities, %)
 export const onlyDigits = (v) => String(v ?? '').replace(/\D/g, '')
 export const onlyDecimal = (v) => {
@@ -8,7 +10,7 @@ export const onlyDecimal = (v) => {
   return i < 0 ? t : t.slice(0, i + 1) + t.slice(i + 1).replace(/\./g, '')
 }
 
-export function F({ label, value, onChange, type = 'text', span, options, placeholder, max, min, list, required, digits, maxLength }) {
+export function F({ label, value, onChange, type = 'text', span, options, placeholder, max, min, list, required, digits, maxLength, error }) {
   const numeric = type === 'number'
   const clean = digits ? onlyDigits : numeric ? onlyDecimal : null
   return (
@@ -19,10 +21,11 @@ export function F({ label, value, onChange, type = 'text', span, options, placeh
           {options.map((o) => (Array.isArray(o) ? <option key={o[0]} value={o[0]}>{o[1]}</option> : <option key={o}>{o}</option>))}
         </select>
       ) : type === 'area' ? (
-        <textarea rows={3} value={value ?? ''} onChange={(e) => onChange(e.target.value)} placeholder={placeholder} />
+        <textarea rows={3} value={value ?? ''} onChange={(e) => onChange(e.target.value)} placeholder={placeholder} maxLength={maxLength} />
       ) : (
         <input type={numeric ? 'text' : type} value={value ?? ''} onChange={(e) => onChange(clean ? clean(e.target.value) : e.target.value)} placeholder={placeholder} max={max} min={min} list={list} maxLength={maxLength} inputMode={digits ? 'numeric' : numeric ? 'decimal' : undefined} />
       )}
+      {error && <i className="ferr">{error}</i>}
     </label>
   )
 }

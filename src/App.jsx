@@ -9,7 +9,7 @@ import { api, setUnauthorizedHandler } from './api.js'
 import { setErrorHandler, useCollection, useInventory, useSettings, useUsers } from './useServerStore.js'
 import { SHOW_APP, SHOW_LANDING, HOME_HREF, waLink } from './config.js'
 import Landing from './Landing.jsx'
-import { F, downloadCSV, downloadXlsx, onlyDecimal, onlyDigits } from './ui.jsx'
+import { F, downloadCSV, downloadXlsx, emailOk, mobileOk, onlyDecimal, onlyDigits } from './ui.jsx'
 import { downloadWorkbook } from './xlsxTemplate.js'
 import Login from './Login.jsx'
 import Inventory, { PurchaseModal, applyPurchase } from './Inventory.jsx'
@@ -53,6 +53,7 @@ function RowsEditor({ rows, cols, onChange, blank, min = 0 }) {
                     onChange={(e) => set(i, c.k, c.num ? onlyDecimal(e.target.value) : c.digits ? onlyDigits(e.target.value) : e.target.value)}
                     className={c.num ? 'num' : ''}
                     list={c.list}
+                    maxLength={c.max}
                   />
                 </td>
               ))}
@@ -361,23 +362,23 @@ function Editor({ toast, job, setJob, shop, onBack, backLabel, onPrint, onPdf, o
             <Section title="Customer details">
               <F label="Title" value={c.title} onChange={upd(['customer', 'title'])} options={['Mr', 'Mrs', 'Ms', 'M/s', 'Dr']} />
               <label className="f span2"><span>Name <i className="hint">(pick an existing customer to auto-fill)</i></span>
-                <input list="cust-names" value={c.name} onChange={(e) => onName(e.target.value)} placeholder="Customer name" />
+                <input list="cust-names" maxLength={60} value={c.name} onChange={(e) => onName(e.target.value)} placeholder="Customer name" />
                 <datalist id="cust-names">{[...new Set(jobs.map((j) => j.customer.name).filter(Boolean))].map((n) => <option key={n} value={n} />)}</datalist>
               </label>
-              <F label="Mobile No" digits maxLength={10} value={c.phone} onChange={upd(['customer', 'phone'])} />
-              <F label="Address" span={3} type="area" value={c.address} onChange={upd(['customer', 'address'])} />
+              <F label="Mobile No" digits maxLength={10} error={c.phone && !mobileOk(c.phone) ? 'Enter a 10-digit mobile number' : ''} value={c.phone} onChange={upd(['customer', 'phone'])} />
+              <F label="Address" maxLength={200} span={3} type="area" value={c.address} onChange={upd(['customer', 'address'])} />
               <F label="Pincode" digits maxLength={6} value={c.pincode} onChange={upd(['customer', 'pincode'])} />
-              <F label="State & Code (other state = IGST)" value={c.state} onChange={upd(['customer', 'state'])} />
-              <F label="Email" value={c.email} onChange={upd(['customer', 'email'])} />
-              <F label="Customer GSTIN" value={c.gstin} onChange={upd(['customer', 'gstin'])} />
+              <F label="State & Code (other state = IGST)" maxLength={40} value={c.state} onChange={upd(['customer', 'state'])} />
+              <F label="Email" maxLength={80} error={!emailOk(c.email) ? 'Enter a valid email' : ''} value={c.email} onChange={upd(['customer', 'email'])} />
+              <F label="Customer GSTIN" maxLength={15} value={c.gstin} onChange={upd(['customer', 'gstin'])} />
             </Section>
             <Section title="Vehicle details">
-              <F label="Vehicle No" value={v.no} onChange={(x) => upd(['vehicle', 'no'])(x.toUpperCase())} />
-              <F label="Chassis / VIN No" span={2} value={v.chassis} onChange={(x) => upd(['vehicle', 'chassis'])(x.toUpperCase())} />
-              <F label="Make & Model" value={v.model} onChange={upd(['vehicle', 'model'])} />
+              <F label="Vehicle No" maxLength={12} value={v.no} onChange={(x) => upd(['vehicle', 'no'])(x.toUpperCase())} />
+              <F label="Chassis / VIN No" maxLength={20} span={2} value={v.chassis} onChange={(x) => upd(['vehicle', 'chassis'])(x.toUpperCase())} />
+              <F label="Make & Model" maxLength={40} value={v.model} onChange={upd(['vehicle', 'model'])} />
               <F label="Year" digits maxLength={4} value={v.year} onChange={upd(['vehicle', 'year'])} />
               <F label="Kilometer" digits value={v.km} onChange={upd(['vehicle', 'km'])} />
-              <F label="Colour" value={v.colour} onChange={upd(['vehicle', 'colour'])} />
+              <F label="Colour" maxLength={20} value={v.colour} onChange={upd(['vehicle', 'colour'])} />
               <F label="Service Type" value={v.service} onChange={upd(['vehicle', 'service'])} options={[...new Set([v.service, ...SERVICE_TYPES].filter(Boolean))]} />
             </Section>
           </>
@@ -386,7 +387,7 @@ function Editor({ toast, job, setJob, shop, onBack, backLabel, onPrint, onPdf, o
         {page === 'slip' && (
           <>
             <Section title="Intake">
-              <F label="Slip No" value={slip.no} onChange={upd(['slip', 'no'])} />
+              <F label="Slip No" maxLength={30} value={slip.no} onChange={upd(['slip', 'no'])} />
               <F label="Vehicle in – date & time" type="datetime-local" value={slip.inDate} onChange={upd(['slip', 'inDate'])} />
             </Section>
             <section className="card">
@@ -402,17 +403,17 @@ function Editor({ toast, job, setJob, shop, onBack, backLabel, onPrint, onPdf, o
             </section>
             <section className="card">
               <div className="card-h"><h3>Customer voice / demand repair</h3></div>
-              <RowsEditor rows={slip.voice.map((t) => ({ t }))} cols={[{ k: 't', label: 'Complaint / work requested (pick from list or type)', list: 'job-types' }]}
+              <RowsEditor rows={slip.voice.map((t) => ({ t }))} cols={[{ k: 't', label: 'Complaint / work requested (pick from list or type)', max: 100, list: 'job-types' }]}
                 onChange={(r) => upd(['slip', 'voice'])(r.map((x) => x.t))} blank={() => ({ t: '' })} />
             </section>
             <section className="card">
               <div className="card-h"><h3>Parts (slip)</h3></div>
-              <RowsEditor rows={slip.parts} cols={[{ k: 'desc', label: 'Part' }, { k: 'amount', label: 'Amount', w: 110, num: true }]}
+              <RowsEditor rows={slip.parts} cols={[{ k: 'desc', label: 'Part', max: 100 }, { k: 'amount', label: 'Amount', w: 110, num: true }]}
                 onChange={upd(['slip', 'parts'])} blank={() => ({ desc: '', amount: '' })} />
             </section>
             <section className="card">
               <div className="card-h"><h3>Labour (slip)</h3></div>
-              <RowsEditor rows={slip.labour} cols={[{ k: 'desc', label: 'Labour' }, { k: 'amount', label: 'Amount', w: 110, num: true }]}
+              <RowsEditor rows={slip.labour} cols={[{ k: 'desc', label: 'Labour', max: 100 }, { k: 'amount', label: 'Amount', w: 110, num: true }]}
                 onChange={upd(['slip', 'labour'])} blank={() => ({ desc: '', amount: '' })} />
             </section>
           </>
@@ -421,15 +422,15 @@ function Editor({ toast, job, setJob, shop, onBack, backLabel, onPrint, onPdf, o
         {page === 'estimate' && (
           <>
             <Section title="Estimate">
-              <F label="Estimate No" value={e.no} onChange={upd(['estimate', 'no'])} />
+              <F label="Estimate No" maxLength={30} value={e.no} onChange={upd(['estimate', 'no'])} />
               <F label="Estimate Date" type="date" value={e.date} onChange={upd(['estimate', 'date'])} />
               <F label="Labour Tax %" type="number" value={e.taxPct} onChange={upd(['estimate', 'taxPct'])} />
-              <F label="Note" span={3} type="area" value={e.note} onChange={upd(['estimate', 'note'])} />
+              <F label="Note" maxLength={300} span={3} type="area" value={e.note} onChange={upd(['estimate', 'note'])} />
             </Section>
             <section className="card">
               <div className="card-h"><h3>Quotation items</h3><span className="hint">Price × Qty goes to Parts; R&amp;R, Tink, Paint are labour</span></div>
               <RowsEditor rows={e.items} onChange={upd(['estimate', 'items'])} blank={() => ({ name: '', qty: '', price: '', rr: '', tink: '', paint: '' })}
-                cols={[{ k: 'name', label: 'Parts name' }, { k: 'qty', label: 'Qty', w: 56, num: true }, { k: 'price', label: 'Price', w: 90, num: true }, { k: 'rr', label: 'R&R', w: 80, num: true }, { k: 'tink', label: 'Tink', w: 80, num: true }, { k: 'paint', label: 'Paint', w: 80, num: true }]} />
+                cols={[{ k: 'name', label: 'Parts name', max: 100 }, { k: 'qty', label: 'Qty', w: 56, num: true }, { k: 'price', label: 'Price', w: 90, num: true }, { k: 'rr', label: 'R&R', w: 80, num: true }, { k: 'tink', label: 'Tink', w: 80, num: true }, { k: 'paint', label: 'Paint', w: 80, num: true }]} />
               <div className="totals">Parts ₹{money(est.parts)} · Labour ₹{money(est.labour)} · <b>Net ₹{money(est.net)}</b></div>
             </section>
           </>
@@ -437,28 +438,28 @@ function Editor({ toast, job, setJob, shop, onBack, backLabel, onPrint, onPdf, o
 
         {page === 'jobcard' && (
           <Section title="Job card">
-            <F label="JC Number" value={jc.no} onChange={upd(['jobcard', 'no'])} />
+            <F label="JC Number" maxLength={30} value={jc.no} onChange={upd(['jobcard', 'no'])} />
             <F label="JC Date & Time" type="datetime-local" value={jc.date} onChange={upd(['jobcard', 'date'])} />
             <F label="Delivery promise date" type="date" value={jc.promiseDate} onChange={upd(['jobcard', 'promiseDate'])} />
-            <F label="Technician name" span={3} value={jc.technician} onChange={upd(['jobcard', 'technician'])} />
-            <F label="Service" value={jc.process.service} onChange={upd(['jobcard', 'process', 'service'])} />
-            <F label="Road test" value={jc.process.roadTest} onChange={upd(['jobcard', 'process', 'roadTest'])} />
-            <F label="Washing" value={jc.process.washing} onChange={upd(['jobcard', 'process', 'washing'])} />
-            <F label="Final inspection" value={jc.process.finalInspection} onChange={upd(['jobcard', 'process', 'finalInspection'])} />
-            <F label="Remark & note" span={3} type="area" value={jc.remark} onChange={upd(['jobcard', 'remark'])} />
+            <F label="Technician name" maxLength={60} span={3} value={jc.technician} onChange={upd(['jobcard', 'technician'])} />
+            <F label="Service" maxLength={30} value={jc.process.service} onChange={upd(['jobcard', 'process', 'service'])} />
+            <F label="Road test" maxLength={30} value={jc.process.roadTest} onChange={upd(['jobcard', 'process', 'roadTest'])} />
+            <F label="Washing" maxLength={30} value={jc.process.washing} onChange={upd(['jobcard', 'process', 'washing'])} />
+            <F label="Final inspection" maxLength={30} value={jc.process.finalInspection} onChange={upd(['jobcard', 'process', 'finalInspection'])} />
+            <F label="Remark & note" maxLength={300} span={3} type="area" value={jc.remark} onChange={upd(['jobcard', 'remark'])} />
           </Section>
         )}
 
         {(page === 'proforma' || page === 'invoice') && (
           <>
             <Section title={page === 'invoice' ? 'Invoice details' : 'Pre-invoice details'}>
-              {page === 'invoice' ? <F label="Invoice No" value={b.invoiceNo} onChange={upd(['bill', 'invoiceNo'])} /> : <F label="Pre-invoice No" value={b.preNo} onChange={upd(['bill', 'preNo'])} />}
+              {page === 'invoice' ? <F label="Invoice No" maxLength={30} value={b.invoiceNo} onChange={upd(['bill', 'invoiceNo'])} /> : <F label="Pre-invoice No" maxLength={30} value={b.preNo} onChange={upd(['bill', 'preNo'])} />}
               <F label="Invoice date & time" type="datetime-local" value={b.invoiceDate} onChange={upd(['bill', 'invoiceDate'])} />
               <F label="GST / Tax % (total)" type="number" value={b.taxPct} onChange={upd(['bill', 'taxPct'])} placeholder="e.g. 18 (split CGST+SGST)" />
-              <F label="Insurance name" value={b.insurance} onChange={upd(['bill', 'insurance'])} />
-              <F label="INS" value={b.ins} onChange={upd(['bill', 'ins'])} />
-              <F label="Insurance email" value={b.insEmail} onChange={upd(['bill', 'insEmail'])} />
-              <F label="PAN card" value={b.pan} onChange={upd(['bill', 'pan'])} />
+              <F label="Insurance name" maxLength={60} value={b.insurance} onChange={upd(['bill', 'insurance'])} />
+              <F label="INS" maxLength={40} value={b.ins} onChange={upd(['bill', 'ins'])} />
+              <F label="Insurance email" maxLength={80} value={b.insEmail} onChange={upd(['bill', 'insEmail'])} />
+              <F label="PAN card" maxLength={10} value={b.pan} onChange={upd(['bill', 'pan'])} />
               <F label="Billed by (staff)" value={job.soldBy} onChange={(v) => setJob((j) => ({ ...j, soldBy: v, soldById: (users.find((u) => u.name === v) || {}).id || '' }))} options={['', ...users.filter((u) => u.active).map((u) => u.name)]} />
               <label className="f span2 chk"><span>Price type</span>
                 <div className="chk-row"><input type="checkbox" checked={!!b.gstInclusive} onChange={(ev) => upd(['bill', 'gstInclusive'])(ev.target.checked)} /> Prices I type already include GST (GST is taken out of them)</div>
@@ -468,7 +469,7 @@ function Editor({ toast, job, setJob, shop, onBack, backLabel, onPrint, onPdf, o
               </label>
               <F label="Discount on parts" type="number" value={b.discountParts} onChange={upd(['bill', 'discountParts'])} />
               <F label="Discount on labour" type="number" value={b.discountLabour} onChange={upd(['bill', 'discountLabour'])} />
-              <F label="Remarks / Note" span={3} type="area" value={b.remarks} onChange={upd(['bill', 'remarks'])} />
+              <F label="Remarks / Note" maxLength={300} span={3} type="area" value={b.remarks} onChange={upd(['bill', 'remarks'])} />
             </Section>
             <section className="card">
               <div className="card-h">
@@ -484,7 +485,7 @@ function Editor({ toast, job, setJob, shop, onBack, backLabel, onPrint, onPdf, o
               </div>
               <InvPicker inv={inv} stock={stock} onAdd={addItem} />
               <RowsEditor rows={b.parts} onChange={(rows) => upd(['bill', 'parts'])(linkItems(rows))} blank={() => ({ desc: '', hsn: '', qty: '', rate: '', itemId: '' })}
-                cols={[{ k: 'desc', label: 'Description & part no (pick from inventory)', list: 'inv-items' }, { k: 'hsn', label: 'HSN/SAC', w: 90, digits: true }, { k: 'qty', label: 'Qty', w: 56, num: true }, { k: 'rate', label: 'Rate', w: 90, num: true }]} />
+                cols={[{ k: 'desc', label: 'Description & part no (pick from inventory)', list: 'inv-items', max: 100 }, { k: 'hsn', label: 'HSN/SAC', w: 90, digits: true, max: 8 }, { k: 'qty', label: 'Qty', w: 56, num: true }, { k: 'rate', label: 'Rate', w: 90, num: true }]} />
               <div className="hint">Parts picked from inventory reduce stock automatically.</div>
               {b.parts.filter((r) => r.itemId && (stock[r.itemId]?.stock ?? 0) < 0).map((r, k) => (
                 <div key={k} className="warn-line">Stock warning: {r.desc} – only {(stock[r.itemId].stock + num(r.qty))} in stock, bill needs {r.qty}.</div>
@@ -493,7 +494,7 @@ function Editor({ toast, job, setJob, shop, onBack, backLabel, onPrint, onPdf, o
             <section className="card">
               <div className="card-h"><h3>Labour</h3></div>
               <RowsEditor rows={b.labour} onChange={upd(['bill', 'labour'])} blank={() => ({ desc: '', hsn: '', amount: '' })}
-                cols={[{ k: 'desc', label: 'Description' }, { k: 'hsn', label: 'HSN/SAC', w: 90, digits: true }, { k: 'amount', label: 'Labour charges', w: 110, num: true }]} />
+                cols={[{ k: 'desc', label: 'Description', max: 100 }, { k: 'hsn', label: 'HSN/SAC', w: 90, digits: true, max: 8 }, { k: 'amount', label: 'Labour charges', w: 110, num: true }]} />
               <div className="totals">Parts ₹{money(bill.partsTotal)} · Labour ₹{money(bill.labourTotal)} · <b>Net bill ₹{money(bill.net)}</b></div>
             </section>
             {page === 'invoice' && <PaymentsCard job={job} setJob={setJob} canPay={canPay} />}
@@ -627,25 +628,25 @@ function Settings({ shop, setShop, jobs, setJobs, inv, setInv, expenses, setExpe
     <div className="page narrow">
       <h2>Shop settings</h2>
       <Section title="Header printed on every document">
-        <F label="Shop name" span={3} value={shop.shopName} onChange={set('shopName')} />
-        <F label="Tagline" span={3} value={shop.tagline} onChange={set('tagline')} />
-        <F label="Address" span={3} value={shop.address} onChange={set('address')} />
-        <F label="Phone(s)" value={shop.phone} onChange={set('phone')} />
-        <F label="Email" value={shop.email} onChange={set('email')} />
-        <F label="Shop GSTIN" value={shop.gstin} onChange={set('gstin')} />
+        <F label="Shop name" maxLength={60} span={3} value={shop.shopName} onChange={set('shopName')} />
+        <F label="Tagline" maxLength={100} span={3} value={shop.tagline} onChange={set('tagline')} />
+        <F label="Address" maxLength={200} span={3} value={shop.address} onChange={set('address')} />
+        <F label="Phone(s)" maxLength={40} value={shop.phone} onChange={set('phone')} />
+        <F label="Email" maxLength={80} value={shop.email} onChange={set('email')} />
+        <F label="Shop GSTIN" maxLength={15} value={shop.gstin} onChange={set('gstin')} />
       </Section>
       <Section title="Bank details (printed on every invoice)">
-        <F label="Account name" value={shop.bank?.accountName} onChange={setBank('accountName')} />
-        <F label="Bank" value={shop.bank?.bankName} onChange={setBank('bankName')} />
-        <F label="Branch" value={shop.bank?.branch} onChange={setBank('branch')} />
-        <F label="Account no" digits value={shop.bank?.accountNo} onChange={setBank('accountNo')} />
-        <F label="Account type" value={shop.bank?.accountType} onChange={setBank('accountType')} />
-        <F label="IFSC code" value={shop.bank?.ifsc} onChange={setBank('ifsc')} />
-        <F label="UPI ID (makes the scan-to-pay QR code on invoices)" span={3} value={shop.bank?.upiId} onChange={setBank('upiId')} placeholder="e.g. maruthimotors@cub" />
+        <F label="Account name" maxLength={60} value={shop.bank?.accountName} onChange={setBank('accountName')} />
+        <F label="Bank" maxLength={60} value={shop.bank?.bankName} onChange={setBank('bankName')} />
+        <F label="Branch" maxLength={60} value={shop.bank?.branch} onChange={setBank('branch')} />
+        <F label="Account no" maxLength={20} digits value={shop.bank?.accountNo} onChange={setBank('accountNo')} />
+        <F label="Account type" maxLength={30} value={shop.bank?.accountType} onChange={setBank('accountType')} />
+        <F label="IFSC code" maxLength={11} value={shop.bank?.ifsc} onChange={setBank('ifsc')} />
+        <F label="UPI ID (makes the scan-to-pay QR code on invoices)" maxLength={60} span={3} value={shop.bank?.upiId} onChange={setBank('upiId')} placeholder="e.g. maruthimotors@cub" />
       </Section>
       <div className="terms-ta">
         <Section title="Terms & conditions (printed on every document, one per line)">
-          <F label="Terms" span={3} type="area" value={shop.terms ?? DEFAULT_TERMS} onChange={set('terms')} />
+          <F label="Terms" maxLength={2000} span={3} type="area" value={shop.terms ?? DEFAULT_TERMS} onChange={set('terms')} />
           <div className="span3"><button className="btn small" onClick={() => set('terms')(DEFAULT_TERMS)}>Reset to default terms</button></div>
         </Section>
       </div>
@@ -714,13 +715,13 @@ function CustomerForm({ value, onChange }) {
   return (
     <>
       <F label="Title" value={c.title} onChange={u('title')} options={['Mr', 'Mrs', 'Ms', 'M/s', 'Dr']} />
-      <F label="Name" span={2} value={c.name} onChange={(x) => u('name')(x.toUpperCase())} />
-      <F label="Mobile No" digits maxLength={10} value={c.phone} onChange={u('phone')} />
-      <F label="Email" span={2} value={c.email} onChange={u('email')} />
-      <F label="Address" span={3} type="area" value={c.address} onChange={u('address')} />
+      <F label="Name" maxLength={60} span={2} value={c.name} onChange={(x) => u('name')(x.toUpperCase())} />
+      <F label="Mobile No" digits maxLength={10} error={c.phone && !mobileOk(c.phone) ? 'Enter a 10-digit mobile number' : ''} value={c.phone} onChange={u('phone')} />
+      <F label="Email" maxLength={80} span={2} error={!emailOk(c.email) ? 'Enter a valid email' : ''} value={c.email} onChange={u('email')} />
+      <F label="Address" maxLength={200} span={3} type="area" value={c.address} onChange={u('address')} />
       <F label="Pincode" digits maxLength={6} value={c.pincode} onChange={u('pincode')} />
-      <F label="State & Code (other state = IGST)" value={c.state} onChange={u('state')} />
-      <F label="GSTIN" value={c.gstin} onChange={u('gstin')} />
+      <F label="State & Code (other state = IGST)" maxLength={40} value={c.state} onChange={u('state')} />
+      <F label="GSTIN" maxLength={15} value={c.gstin} onChange={u('gstin')} />
     </>
   )
 }
@@ -730,12 +731,12 @@ function VehicleForm({ value, onChange }) {
   const u = (k) => (x) => onChange({ ...v, [k]: x })
   return (
     <>
-      <F label="Vehicle No" value={v.no} onChange={(x) => u('no')(x.toUpperCase())} />
-      <F label="Chassis / VIN No" span={2} value={v.chassis} onChange={(x) => u('chassis')(x.toUpperCase())} />
-      <F label="Make & Model" value={v.model} onChange={u('model')} />
+      <F label="Vehicle No" maxLength={12} value={v.no} onChange={(x) => u('no')(x.toUpperCase())} />
+      <F label="Chassis / VIN No" maxLength={20} span={2} value={v.chassis} onChange={(x) => u('chassis')(x.toUpperCase())} />
+      <F label="Make & Model" maxLength={40} value={v.model} onChange={u('model')} />
       <F label="Year" digits maxLength={4} value={v.year} onChange={u('year')} />
       <F label="Kilometer" digits value={v.km} onChange={u('km')} />
-      <F label="Colour" value={v.colour} onChange={u('colour')} />
+      <F label="Colour" maxLength={20} value={v.colour} onChange={u('colour')} />
       <F label="Service Type" value={v.service} onChange={u('service')} options={[...new Set([v.service, ...SERVICE_TYPES].filter(Boolean))]} />
     </>
   )
@@ -745,7 +746,7 @@ function AddCustomer({ base, onSave, onCancel }) {
   const blank = newJob(DEFAULT_SETTINGS)
   const [c, setC] = useState(base?.customer || blank.customer)
   const [v, setV] = useState(base?.vehicle || blank.vehicle)
-  const ok = c.name.trim() && c.phone.trim()
+  const ok = c.name.trim() && mobileOk(c.phone) && emailOk(c.email)
   return (
     <div className="modal-bg" onClick={onCancel}>
       <div className="modal" onClick={(e) => e.stopPropagation()}>
@@ -757,7 +758,7 @@ function AddCustomer({ base, onSave, onCancel }) {
           <VehicleForm value={v} onChange={setV} />
         </div>
         <div className="modal-actions">
-          <span className="hint">{ok ? '' : 'Name and mobile number are required.'}</span>
+          <span className="hint">{ok ? '' : 'Name and a 10-digit mobile number are required' + (emailOk(c.email) ? '.' : ', and the email must be valid.')}</span>
           <div className="spacer" />
           <button className="btn" onClick={onCancel}>Cancel</button>
           <button className="btn primary" disabled={!ok && !base?.customer} onClick={() => onSave(c, v)}>Save &amp; open Inventory Slip</button>

@@ -98,15 +98,15 @@ function EnquiryForm() {
         </div>
       ) : (
         <form className="l-form" onSubmit={submit}>
-          <label>Your name *<input value={f.name} onChange={u('name')} placeholder="Full name" required /></label>
+          <label>Your name *<input value={f.name} onChange={u('name')} placeholder="Full name" maxLength={60} required /></label>
           <label>Mobile number *<input value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value.replace(/\D/g, '').slice(0, 10) })} placeholder="10-digit number" inputMode="numeric" maxLength={10} required /></label>
-          <label>Vehicle (make and model)<input value={f.vehicle} onChange={u('vehicle')} placeholder="e.g. Maruti Swift" /></label>
+          <label>Vehicle (make and model)<input value={f.vehicle} onChange={u('vehicle')} placeholder="e.g. Maruti Swift" maxLength={60} /></label>
           <label>Service needed
             <select value={f.service} onChange={u('service')}>
               {['General Service', 'Accessories', 'Denting & Painting', 'Brake Service', 'AC Service', 'Water Wash', 'Other'].map((x) => <option key={x}>{x}</option>)}
             </select>
           </label>
-          <label className="wide">Message<textarea rows="3" value={f.msg} onChange={u('msg')} placeholder="Tell us what is wrong or what you need" /></label>
+          <label className="wide">Message<textarea rows="3" maxLength={500} value={f.msg} onChange={u('msg')} placeholder="Tell us what is wrong or what you need" /></label>
           {err && <div className="l-err wide">{err} <a href={waLink(`Hello Maruthi Motors, I have an enquiry. Name: ${f.name}, Phone: ${f.phone}, Vehicle: ${f.vehicle || '-'}, Service: ${f.service}. ${f.msg}`)} target="_blank" rel="noreferrer">Open WhatsApp</a></div>}
           <button className="l-red wide" type="submit" disabled={!ok || busy}>{busy ? 'Sending…' : 'Send enquiry'} {I.arrow}</button>
         </form>
