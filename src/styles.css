@@ -623,3 +623,8 @@ td.okc, .okc { color: #1b6b35; } .badc { color: #b3141c; }
 .pw-rules { list-style: none; margin: -4px 0 0; padding: 0; display: grid; grid-template-columns: repeat(3, auto); justify-content: start; gap: 2px 22px; font-size: 12px; color: var(--mut); }
 .pw-rules li.ok { color: #1b7a3a; font-weight: 600; }
 @media (max-width: 600px) { .pw-rules { grid-template-columns: 1fr; } }
+
+.pwbox { position: relative; display: flex; flex: 1; }
+.pwbox input { width: 100%; padding-right: 38px; }
+.pwbox .eye { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); border: 0; background: none; color: var(--mut); cursor: pointer; padding: 6px; display: flex; border-radius: 6px; }
+.pwbox .eye:hover { color: var(--ink, #111); background: rgba(0,0,0,.05); }

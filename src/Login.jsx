@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { api } from './api.js'
+import { PasswordBox } from './ui.jsx'
 import { SHOW_LANDING, HOME_HREF } from './config.js'
 
 export default function Login({ onLogin }) {
@@ -22,7 +23,7 @@ export default function Login({ onLogin }) {
         <p className="hint">Billing &amp; workshop manager – staff login</p>
         {err && <div className="login-err">{err}</div>}
         <label className="f"><span>Username</span><input value={username} onChange={(e) => setUsername(e.target.value)} autoComplete="username" autoFocus /></label>
-        <label className="f"><span>Password</span><input type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" /></label>
+        <label className="f"><span>Password</span><PasswordBox value={password} onChange={setPassword} autoComplete="current-password" /></label>
         <button className="btn primary big" type="submit" disabled={!username.trim() || !password || busy}>{busy ? 'Logging in…' : 'Log in'}</button>
         <p className="hint">Forgot your password? Ask a super admin to reset it.</p>
         {SHOW_LANDING && <a className="link" href={HOME_HREF}>← Back to website</a>}

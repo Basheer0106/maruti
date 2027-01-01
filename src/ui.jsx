@@ -1,4 +1,5 @@
 // Small shared UI pieces for the newer pages.
+import { useState } from 'react'
 // keep only the digits (phone, pincode, year…) or a plain decimal number (amounts, quantities, %)
 export const onlyDigits = (v) => String(v ?? '').replace(/\D/g, '')
 export const onlyDecimal = (v) => {
@@ -59,4 +60,23 @@ export function downloadCSV(name, header, rows) {
 export async function downloadXlsx(fileName, rows, widths) {
   const { default: writeXlsxFile } = await import('write-excel-file/browser')
   await writeXlsxFile(rows, { columns: widths ? widths.map((w) => ({ width: w })) : undefined, worker: false }).toFile(fileName)
+}
+
+// password box with an eye button to show / hide what was typed
+export function PasswordBox({ value, onChange, autoComplete, autoFocus, show: showProp, setShow: setShowProp }) {
+  const [own, setOwn] = useState(false)
+  const show = showProp ?? own
+  const toggle = () => (setShowProp || setOwn)(!show)
+  return (
+    <div className="pwbox">
+      <input type={show ? 'text' : 'password'} value={value} onChange={(e) => onChange(e.target.value)} autoComplete={autoComplete} autoFocus={autoFocus} />
+      <button type="button" className="eye" onClick={toggle} title={show ? 'Hide password' : 'Show password'} aria-label={show ? 'Hide password' : 'Show password'}>
+        {show ? (
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24" /><path d="M1 1l22 22" /></svg>
+        ) : (
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" /><circle cx="12" cy="12" r="3" /></svg>
+        )}
+      </button>
+    </div>
+  )
 }

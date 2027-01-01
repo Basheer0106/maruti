@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { F, Modal, downloadCSV } from './ui.jsx'
+import { F, Modal, PasswordBox, downloadCSV } from './ui.jsx'
 import { PASSWORD_RULES, PERMS, newStaff, passwordOk } from './auth.js'
 import { api } from './api.js'
 import { waLink } from './config.js'
@@ -57,7 +57,7 @@ function UserModal({ user, isNew, users, onSave, onClose }) {
         {u.role !== 'super' && <F label="Reports to (super admin)" value={u.boss || ''} onChange={(v) => setU({ ...u, boss: v })} options={[['', '— none —'], ...bosses.map((x) => [x.id, x.name])]} />}
         <label className="f"><span>{isNew ? 'Password' : 'New password (leave blank to keep)'}</span>
           <div className="inline">
-            <input type={show ? 'text' : 'password'} value={pw} onChange={(e) => setPw(e.target.value)} autoComplete="new-password" />
+            <PasswordBox value={pw} onChange={setPw} autoComplete="new-password" show={show} setShow={setShow} />
             <button type="button" className="btn small" onClick={() => { setPw(genPw()); setShow(true) }}>Generate</button>
           </div>
         </label>
@@ -101,10 +101,10 @@ export function ChangePassword({ onSave, onClose }) {
   return (
     <Modal title="Change my password" onClose={onClose}>
       <div className="fgrid">
-        <F label="Current password" type="password" span={3} value={cur} onChange={setCur} />
-        <F label="New password" type="password" span={3} value={a} onChange={setA} />
+        <label className="f span3"><span>Current password</span><PasswordBox value={cur} onChange={setCur} autoComplete="current-password" /></label>
+        <label className="f span3"><span>New password</span><PasswordBox value={a} onChange={setA} autoComplete="new-password" /></label>
         <div className="span3"><PwRules pw={a} /></div>
-        <F label="Repeat new password" type="password" span={3} value={b} onChange={setB} />
+        <label className="f span3"><span>Repeat new password</span><PasswordBox value={b} onChange={setB} autoComplete="new-password" /></label>
       </div>
       <div className="modal-actions">
         <span className="hint" style={{ color: '#b3141c' }}>{err || (a && b && a !== b ? 'Passwords do not match.' : '')}</span>
