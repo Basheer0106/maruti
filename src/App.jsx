@@ -571,11 +571,11 @@ function Customers({ jobs, onOpen, onNew, onNewVisit, onDelete, onStatus, onPay 
               <tr key={j.id}>
                 <td>{fmtDate(j.createdAt)}</td>
                 <td><b>{[j.customer.title, j.customer.name].filter(Boolean).join(' ') || '— unnamed —'}</b><div className="sub">{j.customer.address}</div></td>
-                <td>{j.customer.phone}</td>
-                <td>{j.vehicle.no}</td>
-                <td>{j.vehicle.model} {j.vehicle.year}</td>
+                <td className="nw">{j.customer.phone}</td>
+                <td className="nw">{j.vehicle.no}</td>
+                <td className="nw">{j.vehicle.model} {j.vehicle.year}</td>
                 <td>{j.vehicle.service}</td>
-                <td>{j.jobcard.no}</td>
+                <td className="nw">{j.jobcard.no}</td>
                 <td className="r">{money(calcBill(j.bill).net || calcEstimate(j.estimate).net, true)}</td>
                 <td className="r okc">{paidOf(j) ? money(paidOf(j)) : <span className="sub">—</span>}</td>
                 <td className="r">{billNet(j) ? <b className={dueOf(j) ? 'badc' : 'okc'}>{money(dueOf(j))}</b> : <span className="sub">—</span>}</td>
