@@ -61,7 +61,7 @@ function UserModal({ user, isNew, users, onSave, onClose }) {
             <button type="button" className="btn small" onClick={() => { setPw(genPw()); setShow(true) }}>Generate</button>
           </div>
         </label>
-        {(isNew || pw) && <div className="span2"><PwRules pw={pw} /></div>}
+        {(isNew || pw) && <div className="span3"><PwRules pw={pw} /></div>}
       </div>
       {taken && <p className="hint" style={{ color: '#b3141c' }}>That username is already used.</p>}
       <div className="card-h" style={{ marginTop: 16 }}>
